@@ -3,6 +3,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { adminApi, apiOrigin, authApi } from '../lib/api';
 import PasswordInput from './PasswordInput';
+import RequestDetail from './requests/RequestDetail';
+import CharacteristicFields from './CharacteristicFields';
 
 const modules = [
   ['products', 'Каталог'],
@@ -37,7 +39,7 @@ function emptyPayload(section) {
   if (section === 'reviews') return { authorName: '', text: '' };
   if (section === 'services') return { description: '', content: '', media: [] };
   if (section === 'works') return { description: '', content: '', media: [], stages: [] };
-  if (section === 'contacts') return { phone: '', email: '', address: '', workHours: '', max: '', vk: '', telegram: '', legalName: '', inn: '', ogrn: '', legalAddress: '' };
+  if (section === 'contacts') return { phone: '', email: '', address: '', workHours: '', max: '', whatsapp: '', telegram: '', legalName: '', inn: '', ogrn: '', legalAddress: '' };
   return {};
 }
 
@@ -59,13 +61,6 @@ function ProductThumbnail({ product }) {
 
 function formatSize(bytes) {
   return bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + ' КБ' : (bytes / 1024 / 1024).toFixed(1) + ' МБ';
-}
-
-function requestIntentLabel(intent) {
-  if (intent === 'repair') return 'Ремонт';
-  if (intent === 'project') return 'Проект';
-  if (intent === 'purchase') return 'Покупка';
-  return 'Общий вопрос';
 }
 
 function FormField({ label, help, children, className = '' }) {
@@ -91,12 +86,22 @@ function ExpandableList({ items, renderItem, className = '', compact = true }) {
   );
 }
 
-function MediaSelector({ label, help, mediaFiles, value, onChange, onUpload, onDeleteMedia, singleImage = false, compactLists = false }) {
+function MediaSelector({ label, help, mediaFiles, value, onChange, onUpload, onDeleteMedia, singleImage = false }) {
   const [uploading, setUploading] = useState(false);
+  const [recentlyRemoved, setRecentlyRemoved] = useState([]);
   const selectorId = useId();
   const selected = Array.isArray(value) ? value.map((item) => typeof item === 'string' ? item : item?.url).filter(Boolean) : [];
-  const unlisted = selected.filter((url) => !mediaFiles.some((file) => file.url === url));
-  const availableFiles = singleImage ? mediaFiles.filter((file) => file.type.startsWith('image/')) : mediaFiles;
+  const availableFiles = mediaFiles.filter((file) => singleImage ? file.type.startsWith('image/') : file.type.startsWith('image/') || file.type.startsWith('video/'));
+  const visibleUrls = [...new Set([...selected, ...recentlyRemoved])];
+  const unlisted = visibleUrls.filter((url) => !mediaFiles.some((file) => file.url === url));
+  const visibleFiles = availableFiles.filter((file) => visibleUrls.includes(file.url));
+  const otherFiles = availableFiles.filter((file) => !visibleUrls.includes(file.url));
+
+  function updateSelection(next) {
+    const removed = selected.filter((url) => !next.includes(url));
+    if (removed.length) setRecentlyRemoved((current) => [...new Set([...current, ...removed])]);
+    onChange(next);
+  }
 
   async function addFile(event) {
     const input = event.currentTarget;
@@ -107,7 +112,7 @@ function MediaSelector({ label, help, mediaFiles, value, onChange, onUpload, onD
     try {
       const uploaded = await onUpload(file);
       if (uploaded?.url && (singleImage || !selected.includes(uploaded.url))) {
-        onChange(singleImage ? [uploaded.url] : [...selected, uploaded.url]);
+        updateSelection(singleImage ? [uploaded.url] : [...selected, uploaded.url]);
       }
     } finally {
       setUploading(false);
@@ -127,7 +132,7 @@ function MediaSelector({ label, help, mediaFiles, value, onChange, onUpload, onD
             className="media-option__check"
             type="checkbox"
             checked={checked}
-            onChange={(event) => onChange(singleImage
+            onChange={(event) => updateSelection(singleImage
               ? (event.target.checked ? [file.url] : [])
               : (event.target.checked ? [...selected, file.url] : selected.filter((url) => url !== file.url)))}
           />
@@ -145,12 +150,14 @@ function MediaSelector({ label, help, mediaFiles, value, onChange, onUpload, onD
 
     const { url } = item;
     return (
-      <label className="media-option media-option--unlisted is-selected" key={url}>
+      <label className={'media-option media-option--unlisted' + (selected.includes(url) ? ' is-selected' : '')} key={url}>
         <input
           className="media-option__check"
           type="checkbox"
-          checked
-          onChange={() => onChange(singleImage ? [] : selected.filter((item) => item !== url))}
+          checked={selected.includes(url)}
+          onChange={(event) => updateSelection(singleImage
+            ? (event.target.checked ? [url] : [])
+            : (event.target.checked ? [...selected, url] : selected.filter((item) => item !== url)))}
         />
         <span className="media-option__preview"><span className="media-option__video">Добавлено ранее</span></span>
         <span className="media-option__name">{url}</span>
@@ -170,30 +177,18 @@ function MediaSelector({ label, help, mediaFiles, value, onChange, onUpload, onD
         </label>
         <small>{singleImage ? 'JPG, PNG или WebP · до 25 МБ; фото автоматически приводится к WebP' : 'JPG, PNG, WebP до 25 МБ; MP4 и WebM до 100 МБ'}</small>
       </div>
-      {compactLists && (availableFiles.length || unlisted.length) ? (
-        <>
-          {selected.length > 0 && <ExpandableList
-            className="media-grid"
-            items={[...availableFiles.filter((file) => selected.includes(file.url)).map((file) => ({ file })), ...unlisted.map((url) => ({ url }))]}
-            renderItem={renderMediaOption}
-          />}
-          {availableFiles.some((file) => !selected.includes(file.url)) && <details className="expandable-list__more">
-            <summary>Показать остальные файлы ({availableFiles.filter((file) => !selected.includes(file.url)).length})</summary>
-            <div className="media-grid expandable-list__items">
-              {availableFiles.filter((file) => !selected.includes(file.url)).map((file) => renderMediaOption({ file }))}
-            </div>
-          </details>}
-        </>
-      ) : availableFiles.length || unlisted.length ? (
-        <ExpandableList
-          className="media-grid"
-          items={[...availableFiles.map((file) => ({ file })), ...unlisted.map((url) => ({ url }))]}
-          renderItem={renderMediaOption}
-          compact={compactLists}
-        />
-      ) : (
-        <p className="media-empty">Файлов пока нет. Загрузите нужное фото или видео здесь.</p>
-      )}
+      {visibleFiles.length || unlisted.length ? (
+        <div className="media-grid">
+          {visibleFiles.map((file) => renderMediaOption({ file }))}
+          {unlisted.map((url) => renderMediaOption({ url }))}
+        </div>
+      ) : <p className="media-empty">Нет прикреплённых файлов. Загрузите файл или выберите из загруженных.</p>}
+      {otherFiles.length > 0 && <details className="expandable-list__more">
+        <summary>Показать все загруженные файлы ({otherFiles.length})</summary>
+        <div className="media-grid expandable-list__items">
+          {otherFiles.map((file) => renderMediaOption({ file }))}
+        </div>
+      </details>}
     </fieldset>
   );
 }
@@ -242,33 +237,6 @@ function StructuredFields({ section, edit, setEdit, categories, tags, specificat
     );
   };
 
-  const characteristicFields = (value, onChange) => <fieldset className="editor-fieldset"><legend>Характеристики</legend>
-    <p className="field-help">Выберите нужные характеристики и заполните значения.</p>
-    {specifications.length ? <ExpandableList items={specifications} renderItem={(specification) => {
-      const title = specification.title;
-      const type = specification.payload?.valueType || 'text';
-      const selected = Object.hasOwn(value, title);
-      const current = value[title];
-      const isRange = type === 'range' || (type === 'number' && current && typeof current === 'object');
-      const label = title + (specification.payload?.unit ? ', ' + specification.payload.unit : '');
-      return <div key={specification.id}>
-        <label className="check-line check-line--compact"><input type="checkbox" checked={selected} onChange={(event) => {
-          const next = { ...value };
-          if (event.target.checked) next[title] = type === 'range' ? { min: '', max: '' } : '';
-          else delete next[title];
-          onChange(next);
-        }} /><span>{label}</span></label>
-        {selected && type === 'number' && <FormField label={'Формат значения: ' + label}><select value={isRange ? 'range' : 'number'} onChange={(event) => {
-          const nextValue = event.target.value === 'range' ? { min: current ?? '', max: current ?? '' } : (current?.min === current?.max ? current.min : '');
-          onChange({ ...value, [title]: nextValue });
-        }}><option value="number">Число</option><option value="range">Диапазон чисел</option></select></FormField>}
-        {selected && (isRange && current && typeof current === 'object' ? <div className="editor-grid">
-          {['min', 'max'].map((bound) => <FormField key={bound} label={label + (bound === 'min' ? ' — от' : ' — до')}><input type="number" step="any" required value={current[bound] ?? ''} onChange={(event) => onChange({ ...value, [title]: { ...current, [bound]: event.target.value } })} /></FormField>)}
-        </div> : <FormField label={label}><input required type={type === 'number' ? 'number' : 'text'} step={type === 'number' ? 'any' : undefined} value={current ?? ''} onChange={(event) => onChange({ ...value, [title]: event.target.value })} /></FormField>)}
-      </div>;
-    }} /> : <small>Сначала добавьте характеристики в соответствующем разделе.</small>}
-  </fieldset>;
-
   if (section === 'products') {
     const variants = payload.variants || [];
     const updateVariant = (index, field, value) => set('variants', variants.map((variant, itemIndex) => itemIndex === index ? { ...variant, [field]: value } : variant));
@@ -310,9 +278,20 @@ function StructuredFields({ section, edit, setEdit, categories, tags, specificat
           onChange={(value) => set('media', value)}
           onUpload={onUpload}
           onDeleteMedia={onDeleteMedia}
-          compactLists
         />
-        {characteristicFields(payload.characteristics || {}, (value) => set('characteristics', value))}
+        <fieldset className="editor-fieldset">
+          <legend>Паспорт оборудования</legend>
+          <p className="field-help">PDF-файл до 25 МБ. Название сформируется автоматически по названию товара.</p>
+          {payload.passport && <div className="inline-row"><a href={mediaSource(payload.passport)} target="_blank" rel="noreferrer">Открыть прикреплённый паспорт</a><button type="button" onClick={() => set('passport', '')}>Убрать</button></div>}
+          <label className="media-upload-button"><span>{payload.passport ? 'Заменить PDF' : 'Загрузить PDF'}</span><input type="file" accept="application/pdf,.pdf" onChange={async (event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (!file) return;
+            const uploaded = await onUpload(file);
+            if (uploaded?.url && uploaded.type === 'application/pdf') setEdit((current) => ({ ...current, payload: { ...current.payload, passport: uploaded.url } }));
+          }} /></label>
+        </fieldset>
+        <CharacteristicFields specifications={specifications} value={payload.characteristics || {}} onChange={(value) => set('characteristics', value)} />
         <section className="variant-section">
           <div className="variant-head">
             <div><h3>Варианты товара</h3><p>У каждого варианта свой адрес страницы, цена и артикул.</p></div>
@@ -337,7 +316,7 @@ function StructuredFields({ section, edit, setEdit, categories, tags, specificat
                   <input value={variant.article || ''} onChange={(event) => updateVariant(index, 'article', event.target.value)} />
                 </FormField>
               </div>
-              {characteristicFields(variant.characteristics || {}, (value) => updateVariant(index, 'characteristics', value))}
+              <CharacteristicFields specifications={specifications} value={variant.characteristics || {}} onChange={(value) => updateVariant(index, 'characteristics', value)} />
               <MediaSelector
                 label="Фото и видео варианта"
                 help="Если ничего не выбрать, вариант будет использовать общую галерею товара."
@@ -346,7 +325,6 @@ function StructuredFields({ section, edit, setEdit, categories, tags, specificat
                 onChange={(value) => updateVariant(index, 'media', value)}
                 onUpload={onUpload}
                 onDeleteMedia={onDeleteMedia}
-                compactLists
               />
             </fieldset>
           )} />
@@ -472,7 +450,7 @@ function StructuredFields({ section, edit, setEdit, categories, tags, specificat
         {text('address', 'Адрес', { placeholder: 'Город, улица, дом' })}
         {text('workHours', 'Часы работы', { placeholder: 'Пн–Пт, 09:00–18:00' })}
         {text('max', 'Ссылка на MAX', { type: 'url', placeholder: 'https://max.ru/...' })}
-        {text('vk', 'Ссылка на ВКонтакте', { type: 'url', placeholder: 'https://vk.com/...' })}
+        {text('whatsapp', 'Ссылка на WhatsApp', { type: 'url', placeholder: 'https://wa.me/79221234567', help: 'Укажите ссылку wa.me с номером в международном формате без знака «+» и пробелов.' })}
         {text('telegram', 'Ссылка на Telegram', { type: 'url', placeholder: 'https://t.me/...' })}
         <fieldset className="editor-fieldset">
           <legend>Юридическая информация</legend>
@@ -571,7 +549,7 @@ function PrivacyPolicySettings() {
   </form>;
 }
 
-export default function AdminDashboard({ username, productId = null, initialSection }) {
+export default function AdminDashboard({ username, productId = null, requestId = null, initialSection }) {
   const [section, setSection] = useState(modules.some(([id]) => id === initialSection) || ['overview', 'username', 'password'].includes(initialSection) ? initialSection : 'products');
   const [productSearch, setProductSearch] = useState('');
   const [rows, setRows] = useState([]);
@@ -764,17 +742,6 @@ export default function AdminDashboard({ username, productId = null, initialSect
     load();
   }
 
-  async function updateStatus(id, status) {
-    const response = await fetch(api + '/requests/' + id, {
-      method: 'PUT',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status }),
-    });
-    if (!response.ok) setError('Не удалось изменить статус.');
-    else load();
-  }
-
   async function uploadMedia(file) {
     setError('');
     setUploading(true);
@@ -818,7 +785,7 @@ export default function AdminDashboard({ username, productId = null, initialSect
   const visibleRows = rows.filter((row) => (section !== 'categories' || !row.payload?.parentId)
     && (section !== 'products' || row.title.toLocaleLowerCase('ru').includes(productSearch.trim().toLocaleLowerCase('ru'))));
   function selectSection(id) {
-    if (productId) location.assign('/admin?section=' + encodeURIComponent(id));
+    if (productId || requestId) location.assign('/admin?section=' + encodeURIComponent(id));
     else setSection(id);
   }
   function closeEditor() {
@@ -853,10 +820,10 @@ export default function AdminDashboard({ username, productId = null, initialSect
           <div className="page-heading">
             <div>
               <p className="admin-eyebrow">Управление сайтом</p>
-              <h1>{productEditor ? (productId === 'new' ? 'Новый товар' : 'Редактирование товара') : current}</h1>
-              <p>{productEditor ? 'Данные товара и его варианты.' : section === 'username' ? 'Подтверждение по почте и смена логина администратора.' : section === 'password' ? 'Подтверждение по почте и смена пароля администратора.' : section === 'overview' ? 'Разделы для управления сайтом.' : section === 'requests' ? 'В заявках указаны тема обращения и страница, с которой его отправили.' : section === 'contacts' ? 'Контактные данные на сайте.' : 'Записи раздела «' + current + '».'}</p>
+              <h1>{requestId ? 'Заявка' : productEditor ? (productId === 'new' ? 'Новый товар' : 'Редактирование товара') : current}</h1>
+              <p>{requestId ? 'Подробности обращения.' : productEditor ? 'Данные товара и его варианты.' : section === 'username' ? 'Подтверждение по почте и смена логина администратора.' : section === 'password' ? 'Подтверждение по почте и смена пароля администратора.' : section === 'overview' ? 'Разделы для управления сайтом.' : section === 'requests' ? 'Обращения посетителей сайта.' : section === 'contacts' ? 'Контактные данные на сайте.' : 'Записи раздела «' + current + '».'}</p>
             </div>
-            {productEditor ? <a className="catalog-back" href="/admin?section=products">← К каталогу</a> : editable.includes(section) && section !== 'contacts' && <button className="admin-primary add-button" onClick={() => open(null)}>Добавить запись</button>}
+            {requestId ? <a className="catalog-back" href="/admin?section=requests">← К заявкам</a> : productEditor ? <a className="catalog-back" href="/admin?section=products">← К каталогу</a> : editable.includes(section) && section !== 'contacts' && <button className="admin-primary add-button" onClick={() => open(null)}>Добавить запись</button>}
           </div>
 
           {error && <div className="form-error admin-message" role="alert">{error}</div>}
@@ -935,7 +902,8 @@ export default function AdminDashboard({ username, productId = null, initialSect
             </form>
           )}
 
-          {section === 'requests' && (
+          {section === 'requests' && requestId && <RequestDetail id={requestId} />}
+          {section === 'requests' && !requestId && (
             <>
               {mailStatus && <div className={'mail-status mail-status--' + mailStatus.state} role="status">
                 {mailStatus.state === 'disabled' && 'Почтовые уведомления выключены.'}
@@ -946,17 +914,13 @@ export default function AdminDashboard({ username, productId = null, initialSect
               </div>}
               <div className="table-wrap">
                 <table>
-                  <thead><tr><th>Тип</th><th>Тема</th><th>Страница</th><th>Имя и телефон</th><th>Комментарий</th><th>Дата обращения</th><th>Статус</th></tr></thead>
+                  <thead><tr><th>Имя</th><th>Телефон</th><th></th></tr></thead>
                   <tbody>
                     {reqs.map((request) => (
                       <tr key={request.id}>
-                        <td>{requestIntentLabel(request.intent)}</td>
-                        <td>{request.subject_title || (request.intent === 'repair' ? 'Ремонт оборудования' : request.intent === 'project' ? 'Проектирование или изготовление' : request.intent === 'purchase' ? 'Оборудование' : 'Общий вопрос')}</td>
-                        <td>{request.source_path ? <a href={request.source_path} target="_blank" rel="noreferrer">{request.source_path}</a> : '—'}</td>
-                        <td><strong>{request.name}</strong><br />{request.phone}</td>
-                        <td>{request.message ? <details><summary>Читать</summary><p>{request.message}</p></details> : '—'}</td>
-                        <td>{new Date(request.created_at).toLocaleString('ru-RU')}</td>
-                        <td><select aria-label={`Статус заявки от ${request.name}`} value={request.status} onChange={(event) => updateStatus(request.id, event.target.value)}><option>Новая</option><option>В работе</option><option>Обработана</option></select></td>
+                        <td><strong>{request.name}</strong></td>
+                        <td>{request.phone}</td>
+                        <td><a href={'/admin/requests/' + encodeURIComponent(request.id)}>Подробнее</a></td>
                       </tr>
                     ))}
                   </tbody>

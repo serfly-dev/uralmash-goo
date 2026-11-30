@@ -21,7 +21,7 @@ function normalizeText(value: string) {
 }
 
 function getMediaUrl(item: string | { url?: string }) {
-  const url = typeof item === 'string' ? item : item.url || '';
+  const url = (typeof item === 'string' ? item : item.url || '').trim();
   return url.startsWith('/') ? `${apiOrigin}${url}` : url;
 }
 
@@ -48,6 +48,8 @@ export default function ServicesPage({ slug, initialServices, initialError = fal
   const description = service?.payload?.description?.trim() || '';
   const content = service?.payload?.content?.trim() || '';
   const hasDistinctContent = Boolean(content && normalizeText(content) !== normalizeText(description));
+  const media = (service?.payload?.media || []).map((item, index) => ({ src: getMediaUrl(item), index })).filter(({ src }) => Boolean(src));
+  const isVideo = (src: string) => /\.(mp4|webm)([?#]|$)/i.test(src);
   const serviceState = hasError ? 'error' : services === null ? 'loading' : service ? 'ready' : 'missing';
 
   return (
@@ -57,24 +59,26 @@ export default function ServicesPage({ slug, initialServices, initialError = fal
         {slug ? (
           serviceState === 'ready' && service ? (
             <>
-              <div className={"services-page__detail-wrap"}>
-                <a className={"services-page__back" + " " + ServicesPageStyles["services-page__back"]} href="/services/">Все направления</a>
                 <section className={"services-page__detail-hero" + " " + ServicesPageStyles["services-page__detail-hero"]} aria-labelledby="services-heading">
-                  <p className={"services-page__eyebrow" + " " + ServicesPageStyles["services-page__eyebrow"]}>Направления работы</p>
-                  <h1 id="services-heading">{service.title}</h1>
-                  {description && <p className={"services-page__lead" + " " + ServicesPageStyles["services-page__lead"]}>{description}</p>}
+                  <div className={ServicesPageStyles["services-page__detail-intro"]}>
+                    <div className={ServicesPageStyles["services-page__detail-copy"]}>
+                      <a className={"services-page__back" + " " + ServicesPageStyles["services-page__back"]} href="/services/">Все направления</a>
+                      <p className={"services-page__eyebrow" + " " + ServicesPageStyles["services-page__eyebrow"]}>Направления работы</p>
+                      <h1 id="services-heading">{service.title}</h1>
+                      {description && <p className={"services-page__lead" + " " + ServicesPageStyles["services-page__lead"]}>{description}</p>}
+                    </div>
+                  </div>
                 </section>
 
+                <div className={"services-page__detail-wrap"}>
                 {hasDistinctContent && <section className={"services-page__detail-content" + " " + ServicesPageStyles["services-page__detail-content"]} aria-labelledby="service-description-heading">
                   <h2 id="service-description-heading">О направлении</h2>
                   <p>{content}</p>
                 </section>}
 
-              {service.payload?.media?.length ? <section className={"services-page__media" + " " + ServicesPageStyles["services-page__media"]} aria-label={`Материалы: ${service.title}`}>
-                {service.payload.media.map((item, index) => {
-                  const src = getMediaUrl(item);
-                  if (!src) return null;
-                  return /\.(mp4|webm)(\?|$)/i.test(src)
+              {media.length ? <section className={"services-page__media" + " " + ServicesPageStyles["services-page__media"]} aria-label={`Материалы: ${service.title}`}>
+                {media.map(({ src, index }) => {
+                  return isVideo(src)
                     ? <video key={`${src}-${index}`} src={src} controls preload="metadata" aria-label={`Видео: ${service.title}`} />
                     : <img key={`${src}-${index}`} src={src} alt={`${service.title}, фото ${index + 1}`} loading="lazy" decoding="async" />;
                 })}

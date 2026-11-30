@@ -20,6 +20,7 @@ export type ProductRecord = {
   slug: string;
   title: string;
   description?: string;
+  passport?: string;
   featuredOnHome?: boolean;
   priceFromRub?: number | null;
   priceIsFrom?: boolean;

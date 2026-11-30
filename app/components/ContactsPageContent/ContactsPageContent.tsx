@@ -33,7 +33,7 @@ export type ContactRecord = {
     address?: string;
     workHours?: string;
     max?: string;
-    vk?: string;
+    whatsapp?: string;
     telegram?: string;
     legalName?: string;
     inn?: string;
@@ -63,7 +63,7 @@ export default function ContactsPage({ initialContacts, initialError = false }: 
           || row.payload?.address?.trim()
           || row.payload?.workHours?.trim()
             || row.payload?.max?.trim()
-            || row.payload?.vk?.trim()
+            || row.payload?.whatsapp?.trim()
             || row.payload?.telegram?.trim()
             || row.payload?.legalName?.trim()
             || row.payload?.inn?.trim()

@@ -554,6 +554,8 @@ app.get('/api/admin/overview', requireAdmin, (_req, res) => {
 });
 const contentTypes = new Set(['products','categories','tags','specifications','services','reviews','works','contacts']);
 function validPayload(type,payload){
+  if(type==='products' && payload.passport != null && (typeof payload.passport !== 'string' || (payload.passport !== '' && !/^\/media\/[a-f0-9]{40}\.pdf$/.test(payload.passport)))) return false;
+  if(type==='products' && payload.passport && !db.prepare("SELECT id FROM media_files WHERE filename=? AND mime_type='application/pdf'").get(payload.passport.slice(7))) return false;
   if(type==='products' && payload.priceIsFrom !== undefined && typeof payload.priceIsFrom !== 'boolean') return false;
   if(type==='products' && payload.priceRub != null && (!Number.isSafeInteger(payload.priceRub) || payload.priceRub < 0)) return false;
   if(type==='specifications' && (!['text','number','range'].includes(payload.valueType || 'text') || !['values','range'].includes(payload.filterMode || 'values') || (payload.unit !== undefined && typeof payload.unit !== 'string'))) return false;
@@ -768,7 +770,7 @@ function serializePublicProduct(row) {
     media:variant.media?.length?variant.media:(payload.media||[]),
     href:`/catalog/product/${row.slug}/${variant.slug}`
   }));
-  return {id:Number(row.id),slug:row.slug,title:row.title,description:payload.description||'',featuredOnHome:payload.featuredOnHome===true,media:payload.media||[],characteristics:payload.characteristics||{},categories:payload.categoryIds||[],tags:payload.tagIds||[],priceIsFrom:variants.length > 0 || payload.priceIsFrom !== false,priceFromRub:variants.length?Math.min(...variants.map(v=>v.priceRub)):(payload.priceRub ?? null),variants,sortOrder:row.sort_order,updatedAt:row.updated_at};
+  return {id:Number(row.id),slug:row.slug,title:row.title,description:payload.description||'',passport:payload.passport||'',featuredOnHome:payload.featuredOnHome===true,media:payload.media||[],characteristics:payload.characteristics||{},categories:payload.categoryIds||[],tags:payload.tagIds||[],priceIsFrom:variants.length > 0 || payload.priceIsFrom !== false,priceFromRub:variants.length?Math.min(...variants.map(v=>v.priceRub)):(payload.priceRub ?? null),variants,sortOrder:row.sort_order,updatedAt:row.updated_at};
 }
 app.get('/api/public/:type', (req,res)=>{if(!contentTypes.has(req.params.type))return res.sendStatus(404);const rows=db.prepare('SELECT id,type,slug,title,payload_json,sort_order,updated_at FROM admin_content WHERE type=? AND published=1 ORDER BY sort_order,id').all(req.params.type);res.json(rows.map(r=>req.params.type==='products'?serializePublicProduct(r):({...r,payload:JSON.parse(r.payload_json)})));});
 app.get('/api/public/products/:productSlug', (req,res)=>{
@@ -785,30 +787,37 @@ app.get('/api/public/products/:productSlug/variants/:variantSlug', (req,res)=>{
   if(!variant)return res.sendStatus(404);
   res.json({product,variant});
 });
+function serializeRequest(row) {
+  const payload = row.encrypted_payload ? decryptRequestPayload(row.encrypted_payload) : { name: '', phone: '', message: '' };
+  if (typeof payload.name !== 'string' || typeof payload.phone !== 'string' || typeof payload.message !== 'string') {
+    throw new Error('Decrypted request payload has invalid fields.');
+  }
+  return {
+    id: Number(row.id), name: payload.name, phone: payload.phone, message: payload.message,
+    status: row.status, created_at: row.created_at, updated_at: row.updated_at,
+    intent: row.intent, source_path: row.source_path, subject_title: row.subject_title,
+  };
+}
+const requestFields = 'id, status, created_at, updated_at, encrypted_payload, intent, source_path, subject_title';
 app.get('/api/admin/requests', requireAdmin, (_req, res) => {
   try {
-    const rows = db.prepare('SELECT id, status, created_at, updated_at, encrypted_payload, intent, source_path, subject_title FROM callback_requests ORDER BY id DESC').all();
-    const requests = rows.map((row) => {
-      const payload = row.encrypted_payload ? decryptRequestPayload(row.encrypted_payload) : { name: '', phone: '', message: '' };
-      if (typeof payload.name !== 'string' || typeof payload.phone !== 'string' || typeof payload.message !== 'string') {
-        throw new Error('Decrypted request payload has invalid fields.');
-      }
-      return {
-        id: Number(row.id),
-        name: payload.name,
-        phone: payload.phone,
-        message: payload.message,
-        status: row.status,
-        created_at: row.created_at,
-        updated_at: row.updated_at,
-        intent: row.intent,
-        source_path: row.source_path,
-        subject_title: row.subject_title,
-      };
-    });
-    return res.json(requests);
+    const rows = db.prepare(`SELECT ${requestFields} FROM callback_requests ORDER BY id DESC`).all();
+    return res.json(rows.map((row) => {
+      const { id, name, phone } = serializeRequest(row);
+      return { id, name, phone };
+    }));
   } catch {
     return res.status(500).json({ error: 'Не удалось открыть заявки.' });
+  }
+});
+app.get('/api/admin/requests/:id', requireAdmin, (req, res) => {
+  if (!/^[1-9]\d*$/.test(req.params.id) || !Number.isSafeInteger(Number(req.params.id))) return res.sendStatus(404);
+  try {
+    const row = db.prepare(`SELECT ${requestFields} FROM callback_requests WHERE id=?`).get(Number(req.params.id));
+    if (!row) return res.status(404).json({ error: 'Заявка не найдена.' });
+    return res.json(serializeRequest(row));
+  } catch {
+    return res.status(500).json({ error: 'Не удалось открыть заявку.' });
   }
 });
 app.get('/api/admin/mail-status', requireAdmin, (_req, res) => {
@@ -829,7 +838,7 @@ const mediaBodyParser = (req,res,next) => {
   res.once('close', () => { if (!parsed) release(); });
   req.releaseMediaUpload = release;
   const isImage = /^image\/(jpeg|png|webp)$/i.test(req.headers['content-type'] || '');
-  express.raw({type:['image/jpeg','image/png','image/webp','video/mp4','video/webm'],limit:isImage?'25mb':'100mb'})(req,res,(error) => {
+  express.raw({type:['image/jpeg','image/png','image/webp','video/mp4','video/webm','application/pdf'],limit:isImage?'25mb':req.headers['content-type']==='application/pdf'?'25mb':'100mb'})(req,res,(error) => {
     if (error) { release(); return next(error); }
     parsed = true;
     next();
@@ -838,13 +847,13 @@ const mediaBodyParser = (req,res,next) => {
 app.post('/api/admin/media',originGuard,requireAdmin,mediaBodyParser,async (req,res)=>{
  try {
   const mime=req.headers['content-type'];const b=req.body;
-  if(!['image/jpeg','image/png','image/webp','video/mp4','video/webm'].includes(mime))return res.status(415).json({error:'Тип файла не поддерживается.'});
+  if(!['image/jpeg','image/png','image/webp','video/mp4','video/webm','application/pdf'].includes(mime))return res.status(415).json({error:'Тип файла не поддерживается.'});
   if(!Buffer.isBuffer(b)||!b.length)return res.status(400).json({error:'Файл пуст.'});
-  const valid=(mime==='image/jpeg'&&b[0]===0xff&&b[1]===0xd8)||(mime==='image/png'&&b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))||(mime==='image/webp'&&b.toString('ascii',0,4)==='RIFF'&&b.toString('ascii',8,12)==='WEBP')||(mime==='video/mp4'&&b.toString('ascii',4,8)==='ftyp')||(mime==='video/webm'&&b.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])));
+  const valid=(mime==='application/pdf'&&b.toString('ascii',0,5)==='%PDF-')||(mime==='image/jpeg'&&b[0]===0xff&&b[1]===0xd8)||(mime==='image/png'&&b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))||(mime==='image/webp'&&b.toString('ascii',0,4)==='RIFF'&&b.toString('ascii',8,12)==='WEBP')||(mime==='video/mp4'&&b.toString('ascii',4,8)==='ftyp')||(mime==='video/webm'&&b.subarray(0,4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])));
   if(!valid)return res.status(415).json({error:'Тип файла не поддерживается или содержимое не соответствует формату.'});
   let stored = b;
   let outputMime = mime;
-  let ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','video/mp4':'mp4','video/webm':'webm'}[mime];
+  let ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','video/mp4':'mp4','video/webm':'webm','application/pdf':'pdf'}[mime];
   if (mime.startsWith('image/')) {
     if (activeImageProcesses >= 2) return res.status(503).json({error:'Обработка изображений занята. Повторите попытку позже.'});
     activeImageProcesses += 1;
@@ -926,7 +935,14 @@ app.delete('/api/admin/media/:id',originGuard,requireAdmin,(req,res)=>{
   }
   return res.sendStatus(204);
 });
-app.get('/media/:filename',(req,res)=>{if(!/^[a-f0-9]{40}\.(jpg|png|webp|mp4|webm)$/.test(req.params.filename))return res.sendStatus(404);const row=db.prepare('SELECT mime_type FROM media_files WHERE filename=?').get(req.params.filename);if(!row)return res.sendStatus(404);res.type(row.mime_type).sendFile(resolve(root,'uploads',req.params.filename));});
+app.get('/media/:filename/:documentName', (req,res) => {
+  if (!/^[a-f0-9]{40}\.pdf$/.test(req.params.filename) || !req.params.documentName.endsWith('.pdf')) return res.sendStatus(404);
+  const row=db.prepare("SELECT mime_type FROM media_files WHERE filename=? AND mime_type='application/pdf'").get(req.params.filename);
+  if (!row) return res.sendStatus(404);
+  res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(req.params.documentName)}`);
+  res.type(row.mime_type).sendFile(resolve(root,'uploads',req.params.filename));
+});
+app.get('/media/:filename',(req,res)=>{if(!/^[a-f0-9]{40}\.(jpg|png|webp|mp4|webm|pdf)$/.test(req.params.filename))return res.sendStatus(404);const row=db.prepare('SELECT mime_type FROM media_files WHERE filename=?').get(req.params.filename);if(!row)return res.sendStatus(404);res.type(row.mime_type).sendFile(resolve(root,'uploads',req.params.filename));});
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', database: 'connected' });
 });

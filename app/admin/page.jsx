@@ -11,7 +11,7 @@ function isLoopbackHost(host) {
   return value === 'localhost' || value === '::1' || (isIP(value) === 4 && Number(value.split('.')[0]) === 127);
 }
 
-export default async function AdminPage({ searchParams, productId = null }) {
+export default async function AdminPage({ searchParams, productId = null, requestId = null }) {
   const query = await searchParams;
   const cookieStore = await cookies();
   const adminSession = cookieStore.get('uralgoo_admin');
@@ -35,5 +35,5 @@ export default async function AdminPage({ searchParams, productId = null }) {
     if (error?.digest?.startsWith('NEXT_REDIRECT')) throw error;
     redirect('/admin/login');
   }
-  return <AdminDashboard username={account.username} productId={productId} initialSection={query?.section} />;
+  return <AdminDashboard username={account.username} productId={productId} requestId={requestId} initialSection={requestId ? 'requests' : query?.section} />;
 }

@@ -1,0 +1,5 @@
+.characteristic-item{display:grid;gap:8px;padding:12px;border:1px solid var(--admin-line);border-radius:4px}
+.characteristic-item__head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.characteristic-item__head button,.characteristic-search__results button{padding:8px 11px;border:1px solid var(--admin-line);border-radius:4px;background:#fff;color:var(--admin-blue);cursor:pointer}
+.characteristic-search,.characteristic-search__results{display:grid;gap:8px}
+.characteristic-search__results button{text-align:left}
