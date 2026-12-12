@@ -607,6 +607,20 @@ function validCategoryParent(categoryId, parentId) {
 }
 const originGuard = (req,res,next) => isAllowedOrigin(req.headers.origin) ? next() : res.sendStatus(403);
 
+const maintenanceEnabled = () => {
+  const row = db.prepare("SELECT payload_json FROM admin_content WHERE type='settings' AND slug='maintenance'").get();
+  return row ? JSON.parse(row.payload_json).enabled === true : false;
+};
+app.get('/api/public/maintenance', (_req, res) => res.json({ enabled: maintenanceEnabled() }));
+app.get('/api/admin/maintenance', requireAdmin, (_req, res) => res.json({ enabled: maintenanceEnabled() }));
+app.put('/api/admin/maintenance', originGuard, requireAdmin, (req, res) => {
+  if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'Укажите состояние режима.' });
+  const now = new Date().toISOString();
+  db.prepare("INSERT INTO admin_content(type,slug,title,payload_json,published,sort_order,created_at,updated_at) VALUES('settings','maintenance','Техническое обслуживание',?,0,0,?,?) ON CONFLICT(type,slug) DO UPDATE SET payload_json=excluded.payload_json,updated_at=excluded.updated_at")
+    .run(JSON.stringify({ enabled: req.body.enabled }), now, now);
+  res.json({ enabled: req.body.enabled });
+});
+
 app.get('/api/admin/privacy-policy', requireAdmin, (_req, res) => {
   const row = db.prepare("SELECT payload_json FROM admin_content WHERE type='privacy-policy' AND slug='privacy-policy'").get();
   res.json({ text: row ? JSON.parse(row.payload_json).text : '' });

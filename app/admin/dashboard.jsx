@@ -16,6 +16,7 @@ const modules = [
   ['works', 'Проекты'],
   ['contacts', 'Контакты'],
   ['privacy-policy', 'Политика персональных данных'],
+  ['maintenance', 'Техническое обслуживание'],
   ['requests', 'Заявки'],
 ];
 
@@ -549,6 +550,33 @@ function PrivacyPolicySettings() {
   </form>;
 }
 
+function MaintenanceSettings() {
+  const [enabled, setEnabled] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  useEffect(() => {
+    fetch(api + '/maintenance', { credentials: 'include' }).then((response) => {
+      if (!response.ok) throw new Error();
+      return response.json();
+    }).then((data) => setEnabled(data.enabled)).catch(() => setMessage('Не удалось загрузить состояние режима.'));
+  }, []);
+  async function toggle() {
+    setBusy(true); setMessage('');
+    try {
+      const response = await fetch(api + '/maintenance', { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !enabled }) });
+      if (!response.ok) throw new Error();
+      setEnabled((await response.json()).enabled);
+    } catch { setMessage('Не удалось изменить состояние режима. Попробуйте ещё раз.'); }
+    finally { setBusy(false); }
+  }
+  return <section className="editor-card">
+    <div className="editor-card__heading"><div><h2>Режим технического обслуживания</h2><p>Посетители увидят сообщение о временной недоступности сайта. Админ-панель продолжит работать.</p></div></div>
+    <p role="status">{enabled === null ? 'Загрузка состояния…' : enabled ? 'Режим включён — сайт закрыт для посетителей.' : 'Режим выключен — сайт доступен посетителям.'}</p>
+    {message && <p role="alert">{message}</p>}
+    <div className="editor-actions"><button type="button" className="admin-primary" onClick={toggle} disabled={enabled === null || busy}>{busy ? 'Сохраняем…' : enabled ? 'Выключить режим' : 'Включить режим'}</button></div>
+  </section>;
+}
+
 export default function AdminDashboard({ username, productId = null, requestId = null, initialSection }) {
   const [section, setSection] = useState(modules.some(([id]) => id === initialSection) || ['overview', 'username', 'password'].includes(initialSection) ? initialSection : 'products');
   const [productSearch, setProductSearch] = useState('');
@@ -613,7 +641,7 @@ export default function AdminDashboard({ username, productId = null, requestId =
 
   useEffect(() => {
     setEdit(null);
-    if (section === 'overview' || section === 'password' || section === 'username' || section === 'privacy-policy') {
+    if (section === 'overview' || section === 'password' || section === 'username' || section === 'privacy-policy' || section === 'maintenance') {
       setRows([]);
       setReqs([]);
       setError('');
@@ -831,6 +859,7 @@ export default function AdminDashboard({ username, productId = null, requestId =
 
           {(section === 'password' || section === 'username') && <PasswordSettings key={section} mode={section} />}
           {section === 'privacy-policy' && <PrivacyPolicySettings />}
+          {section === 'maintenance' && <MaintenanceSettings />}
 
           {section === 'overview' && (
             <>
