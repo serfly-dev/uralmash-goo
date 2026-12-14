@@ -738,6 +738,7 @@ export default function AdminDashboard({ username, productId = null, requestId =
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [reqs, setReqs] = useState([]);
+  const [requestsLoading, setRequestsLoading] = useState(false);
   const [overviewRequests, setOverviewRequests] = useState([]);
   const [overviewDrafts, setOverviewDrafts] = useState([]);
   const [overviewRequestError, setOverviewRequestError] = useState('');
@@ -839,7 +840,7 @@ export default function AdminDashboard({ username, productId = null, requestId =
       setReqs([]);
       setError('');
       loadOverview();
-    } else if (section === 'password' || section === 'username' || section === 'privacy-policy' || section === 'maintenance') {
+    } else if (section === 'requests' || section === 'password' || section === 'username' || section === 'privacy-policy' || section === 'maintenance') {
       setRows([]);
       setReqs([]);
       setError('');
@@ -847,6 +848,27 @@ export default function AdminDashboard({ username, productId = null, requestId =
       load();
     }
   }, [section]);
+
+  useEffect(() => {
+    if (section !== 'requests' || requestId) return;
+    let active = true;
+    setRequestsLoading(true);
+    const refresh = async () => {
+      try {
+        const response = await fetch(api + '/requests', { credentials: 'include', cache: 'no-store' });
+        if (!response.ok) throw new Error('Не удалось загрузить заявки.');
+        const data = await response.json();
+        if (active) { setReqs(data); setError(''); }
+      } catch {
+        if (active) setError('Не удалось загрузить заявки.');
+      } finally {
+        if (active) setRequestsLoading(false);
+      }
+    };
+    refresh();
+    const timer = setInterval(refresh, 15_000);
+    return () => { active = false; clearInterval(timer); };
+  }, [section, requestId]);
 
   useEffect(() => {
     if (section !== 'products' || productId) return;
@@ -1140,7 +1162,7 @@ export default function AdminDashboard({ username, productId = null, requestId =
               <div className="overview-work-grid">
                 <section className="overview-work-list">
                   <div className="overview-work-list__heading"><h2>Последние заявки</h2><button type="button" onClick={() => selectSection('requests')}>Все заявки</button></div>
-                  {overviewRequestError ? <p className="overview-inline-error" role="alert">{overviewRequestError}</p> : overviewRequests.length ? overviewRequests.map((request) => <a className="overview-work-item" key={request.id} href={'/admin/requests/' + encodeURIComponent(request.id)}><span><strong>{request.name || 'Без имени'}</strong><small>{request.phone || 'Телефон не указан'}</small></span><span>Открыть</span></a>) : <p className="overview-empty">Заявок пока нет.</p>}
+                  {overviewRequestError ? <p className="overview-inline-error" role="alert">{overviewRequestError}</p> : overviewRequests.length ? overviewRequests.map((request) => <a className="overview-work-item" key={request.id} href={'/admin/requests/' + encodeURIComponent(request.id)}><span><strong>{request.unavailable ? 'Данные заявки недоступны' : request.name || 'Без имени'}</strong><small>{request.unavailable ? 'Не удалось расшифровать' : request.phone || 'Телефон не указан'}</small></span><span>Открыть</span></a>) : <p className="overview-empty">Заявок пока нет.</p>}
                 </section>
                 <section className="overview-work-list">
                   <div className="overview-work-list__heading"><h2>Черновики товаров</h2><button type="button" onClick={() => selectSection('products')}>Каталог</button></div>
@@ -1245,8 +1267,8 @@ export default function AdminDashboard({ username, productId = null, requestId =
                 {mailStatus.state === 'unknown' && 'Не удалось проверить состояние почтовых уведомлений.'}
               </div>}
               <div className="request-list">
-                {reqs.map((request) => <a className="request-list__item" key={request.id} href={'/admin/requests/' + encodeURIComponent(request.id)}><span><strong>{request.name || 'Без имени'}</strong><small>{request.phone || 'Телефон не указан'}</small></span><span className="request-list__action">Открыть заявку</span></a>)}
-                {!reqs.length && <p className="empty-state">Обращений пока нет.</p>}
+                {reqs.map((request) => <a className="request-list__item" key={request.id} href={'/admin/requests/' + encodeURIComponent(request.id)}><span><strong>{request.unavailable ? 'Данные заявки недоступны' : request.name || 'Без имени'}</strong><small>{request.unavailable ? 'Не удалось расшифровать' : request.phone || 'Телефон не указан'}</small></span><span className="request-list__action">Открыть заявку</span></a>)}
+                {requestsLoading && !reqs.length ? <p className="empty-state" role="status">Загрузка заявок…</p> : !reqs.length && !error && <p className="empty-state">Обращений пока нет.</p>}
               </div>
             </>
           )}

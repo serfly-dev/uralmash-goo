@@ -18,7 +18,10 @@ export default function RequestDetail({ id }) {
     async function load() {
       try {
         const response = await fetch(`${adminApi}/requests/${encodeURIComponent(id)}`, { credentials: 'include', signal: controller.signal });
-        if (!response.ok) throw new Error(response.status === 404 ? 'Заявка не найдена.' : 'Не удалось загрузить заявку.');
+        if (!response.ok) {
+          const result = await response.json().catch(() => ({}));
+          throw new Error(result.error || 'Не удалось загрузить заявку.');
+        }
         const data = await response.json();
         setRequest(data);
         setStatus(data.status);

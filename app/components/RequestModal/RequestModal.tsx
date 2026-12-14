@@ -166,7 +166,7 @@ export default function RequestModalProvider({ children }: { children: ReactNode
               <form className={RequestModalStyles["request-modal__form"]} onSubmit={submitRequest}>
                 <label>
                   <span>Имя</span>
-                  <input autoFocus name="name" autoComplete="name" maxLength={120} required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+                  <input autoFocus name="name" autoComplete="name" maxLength={50} required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
                 </label>
                 <label>
                   <span>Телефон</span>
@@ -205,8 +205,8 @@ export default function RequestModalProvider({ children }: { children: ReactNode
                   }} />
                 </label>
                 <label>
-                  <span>Комментарий <small>необязательно</small></span>
-                  <textarea name="message" rows={4} maxLength={2000} value={form.message} onChange={(event) => setForm({ ...form, message: event.target.value })} />
+                  <span>Комментарий <small>необязательно · {form.message.length}/100</small></span>
+                  <textarea name="message" rows={4} maxLength={100} value={form.message} onChange={(event) => setForm({ ...form, message: event.target.value })} />
                 </label>
                 <label className={"request-modal__consent" + " " + RequestModalStyles["request-modal__consent"]}>
                   <input type="checkbox" required checked={form.consent} onChange={(event) => setForm({ ...form, consent: event.target.checked })} />

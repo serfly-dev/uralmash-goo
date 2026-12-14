@@ -745,7 +745,7 @@ app.post('/api/callback', originGuard, (req, res) => {
   const name = normalizeRequestName(body.name);
   const phone = body.phone.trim();
   const phoneDigits = phone.replace(/\D/g, '');
-  if (!name || name.length > 120) return res.status(400).json({ error: 'Укажите имя длиной до 120 символов.' });
+  if (!name || body.name.length > 50 || name.length > 50) return res.status(400).json({ error: 'Проверьте имя.' });
   if (!/^[+\d][\d\s().-]{5,39}$/.test(phone) || phoneDigits.length < 7 || phoneDigits.length > 15) {
     return res.status(400).json({ error: 'Укажите телефон с 7–15 цифрами.' });
   }
@@ -754,7 +754,7 @@ app.post('/api/callback', originGuard, (req, res) => {
   if (!['repair', 'project', 'purchase', 'general'].includes(intent)) return res.status(400).json({ error: 'Неизвестный тип заявки.' });
   if (body.message !== undefined && typeof body.message !== 'string') return res.status(400).json({ error: 'Проверьте текст комментария.' });
   const message = body.message === undefined ? '' : normalizeRequestMessage(body.message);
-  if (message.length > 2000) return res.status(400).json({ error: 'Комментарий должен быть короче 2000 символов.' });
+  if ((body.message?.length || 0) > 100 || message.length > 100) return res.status(400).json({ error: 'Комментарий может содержать не более 100 символов.' });
   const subjectTitle = resolveRequestSubject(intent, body);
   if (subjectTitle === null) return res.status(400).json({ error: 'Не удалось проверить выбранный товар или услугу. Обновите страницу и попробуйте снова.' });
   const now = new Date().toISOString();
@@ -817,8 +817,12 @@ app.get('/api/admin/requests', requireAdmin, (_req, res) => {
   try {
     const rows = db.prepare(`SELECT ${requestFields} FROM callback_requests ORDER BY id DESC`).all();
     return res.json(rows.map((row) => {
-      const { id, name, phone } = serializeRequest(row);
-      return { id, name, phone };
+      try {
+        const { id, name, phone } = serializeRequest(row);
+        return { id, name, phone };
+      } catch {
+        return { id: Number(row.id), unavailable: true };
+      }
     }));
   } catch {
     return res.status(500).json({ error: 'Не удалось открыть заявки.' });
@@ -831,7 +835,7 @@ app.get('/api/admin/requests/:id', requireAdmin, (req, res) => {
     if (!row) return res.status(404).json({ error: 'Заявка не найдена.' });
     return res.json(serializeRequest(row));
   } catch {
-    return res.status(500).json({ error: 'Не удалось открыть заявку.' });
+    return res.status(500).json({ error: 'Не удалось расшифровать заявку. Проверьте ключ шифрования на сервере.' });
   }
 });
 app.get('/api/admin/mail-status', requireAdmin, (_req, res) => {
