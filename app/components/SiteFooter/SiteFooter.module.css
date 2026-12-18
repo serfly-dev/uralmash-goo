@@ -84,7 +84,8 @@
   list-style: none;
 }
 
-.site-footer__nav a {
+.site-footer__nav a,
+.site-footer__nav button {
   color: #d2d7e5;
   font: 400 14px/1.5 Manrope, Arial, sans-serif;
   overflow-wrap: anywhere;
@@ -108,7 +109,8 @@
   overflow-wrap: anywhere;
 }
 
-.site-footer__nav a:hover {
+.site-footer__nav a:hover,
+.site-footer__nav button:hover {
   color: #fff;
   text-decoration: underline;
   text-underline-offset: 4px;
@@ -253,3 +255,5 @@
   .site-footer__contacts address { margin-top: 12px; }
   .site-footer__bottom { flex-direction: row; flex-wrap: wrap; }
 }
+
+.site-footer__nav button { padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }

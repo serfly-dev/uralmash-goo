@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 
 const COUNTER_ID = 115195230;
@@ -11,12 +11,24 @@ export default function YandexMetrika() {
   const previous = useRef(null);
   const active = useRef(false);
   const search = searchParams.toString();
+  const [consentVersion, setConsentVersion] = useState(0);
+
+  useEffect(() => {
+    const update = () => setConsentVersion((version) => version + 1);
+    window.addEventListener('analytics-consent-changed', update);
+    return () => window.removeEventListener('analytics-consent-changed', update);
+  }, []);
 
   useEffect(() => {
     if (!pathname) return;
     let consent = false;
     try { consent = localStorage.getItem('analytics-consent-v1') === 'accepted'; } catch {}
-    if (!consent) return;
+    if (!consent) {
+      if (active.current) window.ym(COUNTER_ID, 'destruct');
+      active.current = false;
+      previous.current = null;
+      return;
+    }
     if (pathname === '/admin' || pathname.startsWith('/admin/')) {
       if (active.current) window.ym(COUNTER_ID, 'destruct');
       active.current = false;
@@ -47,7 +59,7 @@ export default function YandexMetrika() {
       window.ym(COUNTER_ID, 'hit', url);
       previous.current = url;
     }
-  }, [pathname, search]);
+  }, [pathname, search, consentVersion]);
 
   return null;
 }

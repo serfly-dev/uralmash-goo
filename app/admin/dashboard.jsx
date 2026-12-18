@@ -1171,7 +1171,7 @@ export default function AdminDashboard({ username, productId = null, requestId =
                   ['requests', 'Посмотреть заявки', 'Обращения посетителей сайта'],
                   ['new-product', 'Добавить товар', 'Новая карточка оборудования'],
                   ['contacts', 'Изменить контакты', 'Телефон, адрес и реквизиты'],
-                ].map(([id, title, description]) => <button type="button" className="overview-action" key={id} onClick={() => id === 'new-product' ? addProduct() : selectSection(id)}><span><strong>{title}</strong><small>{description}</small></span><span aria-hidden="true">↗</span></button>)}
+                ].map(([id, title, description]) => <button type="button" className="overview-action" key={id} onClick={() => id === 'new-product' ? addProduct() : selectSection(id)}><span><strong>{title}</strong><small>{description}</small></span></button>)}
               </div>
               {mediaStorage && <section className="overview-work-list media-storage"><div className="overview-work-list__heading"><h2>Медиафайлы: {(mediaStorage.bytes / 1024 / 1024).toFixed(1)} МБ</h2><button type="button" onClick={cleanupMedia}>Удалить неиспользуемые</button></div><p>Занято на сервере, включая превью и обработанные видео.</p></section>}
               <div className="overview-work-grid">
@@ -1185,7 +1185,7 @@ export default function AdminDashboard({ username, productId = null, requestId =
                 </section>
               </div>
               <div className="overview-groups">
-                {navigationGroups.map((group) => <section className="overview-group" key={group.title}><h3>{group.title}</h3><div>{group.items.map((id) => <button key={id} type="button" onClick={() => selectSection(id)}>{id === 'products' ? 'Товары' : sectionLabel(id)}<span aria-hidden="true">›</span></button>)}</div></section>)}
+                {navigationGroups.map((group) => <section className="overview-group" key={group.title}><h3>{group.title}</h3><div>{group.items.map((id) => <button key={id} type="button" onClick={() => selectSection(id)}>{id === 'products' ? 'Товары' : sectionLabel(id)}</button>)}</div></section>)}
               </div>
             </>
           )}

@@ -11,6 +11,7 @@ export default function CookieBanner() {
   const [choice, setChoice] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
   const [error, setError] = useState(false);
 
   useEffect(() => {
@@ -19,8 +20,10 @@ export default function CookieBanner() {
     function sync(event: StorageEvent) {
       if (event.key === CONSENT_KEY || event.key === null) window.location.reload();
     }
+    const openSettings = () => { setEditing(true); setDismissed(false); };
     window.addEventListener('storage', sync);
-    return () => window.removeEventListener('storage', sync);
+    window.addEventListener('open-cookie-settings', openSettings);
+    return () => { window.removeEventListener('storage', sync); window.removeEventListener('open-cookie-settings', openSettings); };
   }, []);
 
   if (!ready || pathname === '/admin' || pathname.startsWith('/admin/')) return null;
@@ -28,13 +31,15 @@ export default function CookieBanner() {
   function choose(value: 'accepted' | 'rejected') {
     try {
       localStorage.setItem(CONSENT_KEY, value);
-      window.location.reload();
+      setChoice(value);
+      setEditing(false);
+      setDismissed(true);
+      setError(false);
+      window.dispatchEvent(new Event('analytics-consent-changed'));
     } catch { setError(true); }
   }
 
-  if ((choice === 'accepted' || choice === 'rejected') && !editing) {
-    return <button type="button" className={styles.settings} onClick={() => setEditing(true)}>Настройки cookie</button>;
-  }
+  if (!editing && (choice === 'accepted' || dismissed)) return null;
 
   return <aside className={styles.banner} aria-label="Настройки аналитических cookie">
     <p>Мы используем Яндекс Метрику и файлы cookie для анализа посещаемости сайта. Вы можете согласиться или отказаться. Подробнее — в <a href="/privacy-policy">политике обработки персональных данных</a>.</p>

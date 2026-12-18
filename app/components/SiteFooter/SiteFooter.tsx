@@ -83,6 +83,7 @@ export default function SiteFooter({ initialContacts }: { initialContacts?: Cont
               <li><a href="/about">О компании</a></li>
               <li><a href="/contacts">Контакты</a></li>
               <li><a href="/privacy-policy">Политика обработки персональных данных</a></li>
+              <li><button type="button" onClick={() => window.dispatchEvent(new Event('open-cookie-settings'))}>Настройки cookie</button></li>
             </ul>
           </nav>
 
