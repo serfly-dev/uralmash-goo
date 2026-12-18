@@ -23,6 +23,9 @@ test('existing product characteristics enter the common directory without alteri
     const payload = { priceRub:50, characteristics:{'Мощность':'до 15 кВт'}, variants:[{slug:'one', priceRub:100, characteristics:{'Масса':10}}] };
     const created = await fetch(`${base}/api/admin/content/products`, {method:'POST',headers,body:JSON.stringify({title:'Товар',slug:'test',payload,published:true})}); assert.equal(created.status,201);
     const plain = await fetch(`${base}/api/admin/content/products`, {method:'POST',headers,body:JSON.stringify({title:'Без вариантов',slug:'plain',payload:{priceRub:1499000,priceIsFrom:false,characteristics:{'Мощность':{min:5,max:10}},variants:[]},published:true})}); assert.equal(plain.status,201);
+    const hidden = await fetch(`${base}/api/admin/content/products`, {method:'POST',headers,body:JSON.stringify({title:'Дубликат',slug:'duplicate-still-reachable',payload:{priceRub:100,variants:[],hideFromCatalog:true},published:true})}); assert.equal(hidden.status,201);
+    const listed = await (await fetch(`${base}/api/public/products`)).json(); assert.equal(listed.some(p=>p.slug==='duplicate-still-reachable'),false);
+    assert.equal((await fetch(`${base}/api/public/products/duplicate-still-reachable/variants/default`)).status,200);
     const plainPage = await fetch(`${base}/api/public/products/plain/variants/default`); assert.equal(plainPage.status,200);
     const plainData = await plainPage.json();
     assert.deepEqual(plainData.variant.characteristics['Мощность'], {min:5,max:10});

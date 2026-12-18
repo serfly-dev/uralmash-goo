@@ -26,7 +26,8 @@
   background: #e8ebf3;
 }
 
-.featured-product__image img {
+.featured-product__image img,
+.featured-product__image video {
   display: block;
   width: 100%;
   height: 100%;

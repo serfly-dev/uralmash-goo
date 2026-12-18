@@ -33,3 +33,18 @@
 @media (max-width: 600px) {
   .banner { right: 12px; bottom: 12px; left: 12px; flex-direction: column; align-items: stretch; gap: 12px; padding: 16px; font-size: 14px; }
 }
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings {
+  position: fixed;
+  z-index: 99;
+  bottom: 12px;
+  left: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--blue);
+  font: inherit;
+  cursor: pointer;
+}

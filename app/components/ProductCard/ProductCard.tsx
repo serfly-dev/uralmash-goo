@@ -40,6 +40,10 @@ function mediaUrl(item: ProductMedia) {
   return url.startsWith('/') ? `${apiOrigin}${url}` : url;
 }
 
+function isVideoUrl(url: string) {
+  return /\.(mp4|webm|mov)(?:[?#]|$)/i.test(url);
+}
+
 export function getProductImage(product: ProductRecord, variant?: ProductVariant) {
   const media = [
     ...(variant?.media || []),
@@ -47,7 +51,8 @@ export function getProductImage(product: ProductRecord, variant?: ProductVariant
     ...(product.variants || []).flatMap((item) => item.media || []),
   ];
 
-  return media.map(mediaUrl).find(Boolean) || '';
+  const urls = media.map(mediaUrl).filter(Boolean);
+  return urls[0] || '';
 }
 
 type ProductCardProps = {
@@ -65,7 +70,9 @@ export default function ProductCard({ product, category }: ProductCardProps) {
   return (
     <a className={ProductCardStyles["featured-product"]} href={href} aria-label={`Открыть товар: ${product.title}`}>
       <div className={ProductCardStyles["featured-product__image"]}>
-        {image && <img src={image} alt={product.title} loading="lazy" decoding="async" />}
+        {image && (isVideoUrl(image)
+          ? <img src={`${image}/poster`} alt={product.title} loading="lazy" decoding="async" />
+          : <img src={image} alt={product.title} loading="lazy" decoding="async" />)}
       </div>
       <div className={ProductCardStyles["featured-product__content"]}>
         {category && <span className={ProductCardStyles["featured-product__category"]}>{category.title}</span>}

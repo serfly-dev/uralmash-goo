@@ -749,6 +749,7 @@ export default function AdminDashboard({ username, productId = null, requestId =
   const [tags, setTags] = useState([]);
   const [specifications, setSpecifications] = useState([]);
   const [mediaFiles, setMediaFiles] = useState([]);
+  const [mediaStorage, setMediaStorage] = useState(null);
   const editorRef = useRef(null);
   const adminErrorRef = useRef(null);
   const scrollEditorOnOpen = useRef(false);
@@ -788,6 +789,7 @@ export default function AdminDashboard({ username, productId = null, requestId =
       if (!response.ok) throw new Error(message);
       return response.json();
     };
+    fetch(api + '/media-storage', { credentials: 'include' }).then((response) => response.ok ? response.json() : null).then(setMediaStorage).catch(() => setMediaStorage(null));
     const [requests, products] = await Promise.allSettled([
       read('/requests', 'Не удалось загрузить заявки.'),
       read('/content/products', 'Не удалось загрузить товары.'),
@@ -1077,6 +1079,18 @@ export default function AdminDashboard({ username, productId = null, requestId =
     }
   }
 
+  async function cleanupMedia() {
+    if (!confirm('Удалить все медиафайлы, которые не используются в сохранённых записях? Действие нельзя отменить.')) return;
+    setError('');
+    try {
+      const response = await fetch(api + '/media-cleanup', { method: 'POST', credentials: 'include' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      setMediaStorage((current) => ({ ...current, bytes: data.bytes }));
+      setNotice(`Удалено файлов: ${data.removed}.`);
+    } catch (cleanupError) { setError(cleanupError.message || 'Не удалось очистить медиатеку.'); }
+  }
+
   const current = section === 'username' ? 'Смена логина' : section === 'password' ? 'Смена пароля' : modules.find(([id]) => id === section)?.[1] || 'Обзор';
   const isCreating = edit && !edit.id;
   const visibleRows = rows.filter((row) => (section !== 'categories' || !row.payload?.parentId)
@@ -1159,6 +1173,7 @@ export default function AdminDashboard({ username, productId = null, requestId =
                   ['contacts', 'Изменить контакты', 'Телефон, адрес и реквизиты'],
                 ].map(([id, title, description]) => <button type="button" className="overview-action" key={id} onClick={() => id === 'new-product' ? addProduct() : selectSection(id)}><span><strong>{title}</strong><small>{description}</small></span><span aria-hidden="true">↗</span></button>)}
               </div>
+              {mediaStorage && <section className="overview-work-list media-storage"><div className="overview-work-list__heading"><h2>Медиафайлы: {(mediaStorage.bytes / 1024 / 1024).toFixed(1)} МБ</h2><button type="button" onClick={cleanupMedia}>Удалить неиспользуемые</button></div><p>Занято на сервере, включая превью и обработанные видео.</p></section>}
               <div className="overview-work-grid">
                 <section className="overview-work-list">
                   <div className="overview-work-list__heading"><h2>Последние заявки</h2><button type="button" onClick={() => selectSection('requests')}>Все заявки</button></div>

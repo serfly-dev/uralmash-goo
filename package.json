@@ -11,7 +11,9 @@
     "dev:api": "node --experimental-sqlite server/index.mjs",
     "build": "next build",
     "start": "next start",
-    "start:api": "node --experimental-sqlite server/index.mjs"
+    "start:api": "node --experimental-sqlite server/index.mjs",
+    "dev_authorized": "node --experimental-sqlite scripts/dev-authorized.mjs",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
@@ -25,6 +27,7 @@
     "sharp": "^0.35.5"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "typescript": "^7.0.2"

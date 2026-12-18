@@ -477,3 +477,7 @@
   .catalog-row__edit{min-width:70px;padding-inline:7px}
 }
 @media(prefers-reduced-motion:reduce){.admin-root *{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.media-storage{margin-top:24px;padding:20px;border:1px solid var(--admin-line);border-radius:8px;background:#fff}
+.media-storage p{margin:12px 0 0;color:var(--admin-muted);font-size:14px;line-height:1.5}
+@media(max-width:640px){.media-storage .overview-work-list__heading{align-items:flex-start;flex-direction:column;gap:4px}.media-storage .overview-work-list__heading button{min-height:44px;text-align:left}}

@@ -1,4 +1,6 @@
 import './globals.css';
+import { Suspense } from 'react';
+import YandexMetrika from './components/YandexMetrika';
 import RequestModalProvider from './components/RequestModal/RequestModal';
 import CookieBanner from './components/CookieBanner/CookieBanner';
 import { getSiteUrl } from './lib/server-public-data';
@@ -12,5 +14,5 @@ export const metadata = {
 };
 
 export default function RootLayout({ children }) {
-  return <html lang="ru"><body><RequestModalProvider>{children}<CookieBanner /></RequestModalProvider></body></html>;
+  return <html lang="ru"><body><Suspense fallback={null}><YandexMetrika /></Suspense><RequestModalProvider>{children}<CookieBanner /></RequestModalProvider></body></html>;
 }

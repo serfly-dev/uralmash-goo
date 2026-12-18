@@ -11,6 +11,15 @@
         ],
         "createdAt": "2026-11-08T20:07:28.606Z",
         "reason": "False positive: .editor-help is a contextual guidance paragraph, not a card; its subtle left accent distinguishes the note from editable fields."
+      },
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "app/admin/admin.css"
+        ],
+        "createdAt": "2026-12-13T20:59:07.702Z",
+        "reason": "Codex inspection: .product-panel-nav has no matching JSX in app/admin, so this active-tab underline is orphaned; detector describes a rounded card, but this border is not applied to one."
       }
     ]
   }

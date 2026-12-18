@@ -13,3 +13,13 @@
   overflow-wrap: anywhere;
   line-height: 1.7;
 }
+
+.analytics {
+  margin-top: 40px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.analytics h2 {
+  color: var(--blue);
+  font-size: 24px;
+}

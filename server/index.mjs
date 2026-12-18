@@ -6,6 +6,10 @@ import { isIP } from 'node:net';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unlink, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { statSync } from 'node:fs';
+const runFile = promisify(execFile);
 import nodemailer from 'nodemailer';
 import sharp from 'sharp';
 import bcrypt from 'bcrypt';
@@ -241,7 +245,7 @@ const uploadsPath = resolve(root, 'uploads');
 if (existsSync(uploadsPath)) {
   for (const filename of readdirSync(uploadsPath).filter((item) => item.endsWith('.deleting'))) {
     const storedFilename = filename.slice(0, -'.deleting'.length);
-    if (!/^[a-f0-9]{40}\.(jpg|png|webp|mp4|webm)$/.test(storedFilename)) continue;
+    if (!/^[a-f0-9]{40}\.(jpg|png|webp|mp4|webm|pdf)$/.test(storedFilename)) continue;
     const tombstonePath = resolve(uploadsPath, filename);
     const originalPath = resolve(uploadsPath, storedFilename);
     const row = db.prepare('SELECT id FROM media_files WHERE filename=?').get(storedFilename);
@@ -786,7 +790,7 @@ function serializePublicProduct(row) {
   }));
   return {id:Number(row.id),slug:row.slug,title:row.title,description:payload.description||'',passport:payload.passport||'',featuredOnHome:payload.featuredOnHome===true,media:payload.media||[],characteristics:payload.characteristics||{},categories:payload.categoryIds||[],tags:payload.tagIds||[],priceIsFrom:variants.length > 0 || payload.priceIsFrom !== false,priceFromRub:variants.length?Math.min(...variants.map(v=>v.priceRub)):(payload.priceRub ?? null),variants,sortOrder:row.sort_order,updatedAt:row.updated_at};
 }
-app.get('/api/public/:type', (req,res)=>{if(!contentTypes.has(req.params.type))return res.sendStatus(404);const rows=db.prepare('SELECT id,type,slug,title,payload_json,sort_order,updated_at FROM admin_content WHERE type=? AND published=1 ORDER BY sort_order,id').all(req.params.type);res.json(rows.map(r=>req.params.type==='products'?serializePublicProduct(r):({...r,payload:JSON.parse(r.payload_json)})));});
+app.get('/api/public/:type', (req,res)=>{if(!contentTypes.has(req.params.type))return res.sendStatus(404);const rows=db.prepare('SELECT id,type,slug,title,payload_json,sort_order,updated_at FROM admin_content WHERE type=? AND published=1 ORDER BY sort_order,id').all(req.params.type);res.json(rows.filter(r=>req.params.type!=='products'||JSON.parse(r.payload_json).hideFromCatalog!==true).map(r=>req.params.type==='products'?serializePublicProduct(r):({...r,payload:JSON.parse(r.payload_json)})));});
 app.get('/api/public/products/:productSlug', (req,res)=>{
   const row=db.prepare("SELECT id,type,slug,title,payload_json,sort_order,updated_at FROM admin_content WHERE type='products' AND slug=? AND published=1").get(req.params.productSlug);
   if(!row)return res.sendStatus(404);
@@ -897,8 +901,8 @@ app.post('/api/admin/media',originGuard,requireAdmin,mediaBodyParser,async (req,
   const filepath=resolve(dir,filename);
   try {
     await writeFile(filepath,stored,{flag:'wx'});
-    const storedBytes = Number(db.prepare('SELECT COALESCE(SUM(size),0) AS total FROM media_files').get().total);
-    if (storedBytes + stored.length > mediaStorageLimitBytes) {
+    const storedBytes = mediaDiskBytes();
+    if (storedBytes + mediaReservedBytes > mediaStorageLimitBytes) {
       await unlink(filepath).catch(()=>{});
       return res.status(507).json({error:'Хранилище медиа заполнено. Увеличьте лимит или освободите место.'});
     }
@@ -921,37 +925,129 @@ function payloadReferencesMedia(value, filename) {
   if (value && typeof value === 'object') return Object.values(value).some((item) => payloadReferencesMedia(item, filename));
   return false;
 }
+function removeMedia(row, content) {
+  if (content.some((item) => payloadReferencesMedia(JSON.parse(item.payload_json), row.filename))) return false;
+  const original = resolve(uploadsPath, row.filename);
+  const tombstone = `${original}.deleting`;
+  let renamed = false;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (existsSync(original)) { renameSync(original, tombstone); renamed = true; }
+    db.prepare('DELETE FROM media_files WHERE id=?').run(row.id);
+    db.exec('COMMIT');
+  } catch (error) {
+    try { db.exec('ROLLBACK'); } catch {}
+    if (renamed) renameSync(tombstone, original);
+    throw error;
+  }
+  try {
+    for (const suffix of ['.poster.jpg', '.silent.mp4']) {
+      try { unlinkSync(resolve(uploadsPath, row.filename + suffix)); }
+      catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+    if (renamed) unlinkSync(tombstone);
+  } catch (error) {
+    // Keep the database record and source available if physical deletion fails.
+    if (renamed) renameSync(tombstone, original);
+    db.prepare('INSERT INTO media_files(id,filename,original_name,mime_type,size,created_at) VALUES(?,?,?,?,?,?)').run(row.id,row.filename,row.original_name,row.mime_type,row.size,row.created_at);
+    throw error;
+  }
+  return true;
+}
+function mediaDiskBytes() {
+  if (!existsSync(uploadsPath)) return 0;
+  return readdirSync(uploadsPath, { withFileTypes: true }).reduce((sum, entry) => {
+    if (!entry.isFile()) return sum;
+    try { return sum + statSync(resolve(uploadsPath, entry.name)).size; } catch { return sum; }
+  }, 0);
+}
+app.get('/api/admin/media-storage', requireAdmin, (_req, res) => {
+  res.json({ bytes: mediaDiskBytes(), limit: mediaStorageLimitBytes });
+});
+app.post('/api/admin/media-cleanup', originGuard, requireAdmin, (_req, res) => {
+  if (activeMediaUploads) return res.status(409).json({error:'Дождитесь окончания загрузки файлов.'});
+  try {
+    const content = db.prepare('SELECT payload_json FROM admin_content').all();
+    // Fail closed if any record cannot be parsed, before deleting anything.
+    content.forEach((item) => JSON.parse(item.payload_json));
+    let removed = 0;
+    for (const row of db.prepare('SELECT * FROM media_files').all()) if (removeMedia(row, content)) removed++;
+    if (existsSync(uploadsPath)) for (const entry of readdirSync(uploadsPath, { withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const match = entry.name.match(/^([a-f0-9]{40}\.(?:jpg|png|webp|mp4|webm|pdf))(?:\.(?:poster\.jpg|silent\.mp4))?$/);
+      if (!match || db.prepare('SELECT id FROM media_files WHERE filename=?').get(match[1]) || content.some((item) => payloadReferencesMedia(JSON.parse(item.payload_json), match[1]))) continue;
+      unlinkSync(resolve(uploadsPath, entry.name));
+      removed++;
+    }
+    res.json({ removed, bytes: mediaDiskBytes() });
+  } catch { res.status(500).json({error:'Не удалось завершить очистку. Проверьте содержимое записей и доступ к файлам.'}); }
+});
 app.delete('/api/admin/media/:id',originGuard,requireAdmin,(req,res)=>{
   const mediaId=Number(req.params.id);
   if(!Number.isSafeInteger(mediaId)||mediaId<1)return res.sendStatus(404);
-  const row=db.prepare('SELECT id,filename,original_name,mime_type,size,created_at FROM media_files WHERE id=?').get(mediaId);
+  const row=db.prepare('SELECT * FROM media_files WHERE id=?').get(mediaId);
   if(!row)return res.sendStatus(404);
-  const tombstone=resolve(uploadsPath,`${row.filename}.deleting`);
-  let renamed=false;
-  db.exec('BEGIN IMMEDIATE');
   try {
-    const content=db.prepare('SELECT payload_json FROM admin_content').all();
-    if(content.some((item)=>payloadReferencesMedia(JSON.parse(item.payload_json),row.filename))){db.exec('ROLLBACK');return res.status(409).json({error:'Файл используется в опубликованном или черновом содержимом.'});}
-    const original=resolve(uploadsPath,row.filename);
-    renameSync(original,tombstone);
-    renamed=true;
-    db.prepare('DELETE FROM media_files WHERE id=?').run(mediaId);
-    db.exec('COMMIT');
-  } catch {
-    try { db.exec('ROLLBACK'); } catch {}
-    if(renamed)try{renameSync(tombstone,resolve(uploadsPath,row.filename));}catch{}
-    return res.status(500).json({error:'Не удалось удалить файл; запись и файл оставлены без изменений.'});
+    if (!removeMedia(row, db.prepare('SELECT payload_json FROM admin_content').all())) return res.status(409).json({error:'Файл используется в опубликованном или черновом содержимом. Сначала уберите его из записи и сохраните изменения.'});
+    return res.sendStatus(204);
+  } catch { return res.status(500).json({error:'Не удалось удалить файл. Проверьте доступ к файлам и содержимое записей.'}); }
+});
+// Derived files are generated on demand for old and new uploads alike.
+const mediaJobs = new Map();
+const mediaFailures = new Map();
+const maxDerivedVideoBytes = 256 * 1024 * 1024;
+let runningMediaJobs = 0;
+let mediaReservedBytes = 0;
+const mediaQueue = [];
+async function acquireMediaWorker() {
+  if (runningMediaJobs >= 2) await new Promise((resolve) => mediaQueue.push(resolve));
+  else runningMediaJobs++;
+}
+function releaseMediaWorker() {
+  const next = mediaQueue.shift();
+  if (next) next(); else runningMediaJobs--;
+}
+async function derivedVideo(filename, poster) {
+  const source = resolve(uploadsPath, filename);
+  const target = resolve(uploadsPath, filename + (poster ? '.poster.jpg' : '.silent.mp4'));
+  if (existsSync(target)) return target;
+  if (!mediaJobs.has(target)) {
+    const now = Date.now();
+    for (const [key, until] of mediaFailures) if (until <= now) mediaFailures.delete(key);
+    if (mediaFailures.has(target) || mediaJobs.size >= 32) throw new Error('Video processing temporarily unavailable');
+    const temporary = `${target}.${randomBytes(8).toString('hex')}.tmp`;
+    const job = (async () => {
+      await acquireMediaWorker();
+      let reserved = 0;
+      try {
+        const available = Math.max(0, mediaStorageLimitBytes - mediaDiskBytes() - mediaReservedBytes);
+        const budget = Math.min(poster ? 4 * 1024 * 1024 : maxDerivedVideoBytes, Math.floor(available / 2));
+        if (budget < 1024 * 1024) throw new Error('Insufficient media storage');
+        reserved = budget;
+        mediaReservedBytes += reserved;
+        const args = poster
+          ? ['-i', source, '-frames:v', '1', '-vf', 'scale=640:640:force_original_aspect_ratio=decrease', '-c:v', 'mjpeg', '-q:v', '3', '-fs', String(reserved), '-f', 'image2', temporary]
+          : ['-i', source, '-map', '0:v:0', '-an', '-c:v', 'libx264', '-preset', 'fast', '-crf', '25', '-vf', "scale='min(1920,iw)':-2", '-movflags', '+faststart', '-fs', String(reserved), '-threads', '2', '-f', 'mp4', temporary];
+        await runFile('ffmpeg', ['-nostdin', '-v', 'error', '-protocol_whitelist', 'file,pipe', '-threads', '2', ...args], { timeout: 180000, maxBuffer: 1024 * 1024 });
+        if (statSync(temporary).size >= reserved * 0.98) throw new Error('Processed video exceeds size limit');
+        if (!db.prepare('SELECT id FROM media_files WHERE filename=?').get(filename)) throw new Error('Media deleted');
+        renameSync(temporary, target);
+        return target;
+      } finally { if (reserved) mediaReservedBytes -= reserved; releaseMediaWorker(); }
+    })().catch((error) => {
+      if (mediaFailures.size >= 256) mediaFailures.delete(mediaFailures.keys().next().value);
+      mediaFailures.set(target, Date.now() + 30_000);
+      throw error;
+    }).finally(() => { try { unlinkSync(temporary); } catch {} mediaJobs.delete(target); });
+    mediaJobs.set(target, job);
   }
-  try {
-    unlinkSync(tombstone);
-  } catch {
-    try {
-      db.prepare('INSERT INTO media_files(id,filename,original_name,mime_type,size,created_at) VALUES(?,?,?,?,?,?)').run(row.id,row.filename,row.original_name,row.mime_type,row.size,row.created_at);
-      renameSync(tombstone,resolve(uploadsPath,row.filename));
-    } catch {}
-    return res.status(500).json({error:'Не удалось удалить файл; запись и файл восстановлены, если диск доступен.'});
-  }
-  return res.sendStatus(204);
+  return mediaJobs.get(target);
+}
+app.get('/media/:filename/poster', async (req, res) => {
+  const filename = req.params.filename;
+  if (!/^[a-f0-9]{40}\.(mp4|webm)$/.test(filename) || !db.prepare("SELECT id FROM media_files WHERE filename=? AND mime_type LIKE 'video/%'").get(filename)) return res.sendStatus(404);
+  try { res.type('image/jpeg').sendFile(await derivedVideo(filename, true)); }
+  catch { res.setHeader('Cache-Control', 'no-store'); res.status(503).json({error:'Не удалось создать превью видео.'}); }
 });
 app.get('/media/:filename/:documentName', (req,res) => {
   if (!/^[a-f0-9]{40}\.pdf$/.test(req.params.filename) || !req.params.documentName.endsWith('.pdf')) return res.sendStatus(404);
@@ -960,7 +1056,7 @@ app.get('/media/:filename/:documentName', (req,res) => {
   res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(req.params.documentName)}`);
   res.type(row.mime_type).sendFile(resolve(root,'uploads',req.params.filename));
 });
-app.get('/media/:filename',(req,res)=>{if(!/^[a-f0-9]{40}\.(jpg|png|webp|mp4|webm|pdf)$/.test(req.params.filename))return res.sendStatus(404);const row=db.prepare('SELECT mime_type FROM media_files WHERE filename=?').get(req.params.filename);if(!row)return res.sendStatus(404);res.type(row.mime_type).sendFile(resolve(root,'uploads',req.params.filename));});
+app.get('/media/:filename',async (req,res)=>{if(!/^[a-f0-9]{40}\.(jpg|png|webp|mp4|webm|pdf)$/.test(req.params.filename))return res.sendStatus(404);const row=db.prepare('SELECT mime_type FROM media_files WHERE filename=?').get(req.params.filename);if(!row)return res.sendStatus(404);if(row.mime_type.startsWith('video/')) { try { return res.type('video/mp4').sendFile(await derivedVideo(req.params.filename, false)); } catch { res.setHeader('Cache-Control', 'no-store'); return res.status(503).json({error:'Не удалось подготовить видео.'}); } } res.type(row.mime_type).sendFile(resolve(root,'uploads',req.params.filename));});
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', database: 'connected' });
 });
