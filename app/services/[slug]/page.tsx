@@ -2,8 +2,7 @@ import { publicMetadata } from '../../lib/seo';
 import { notFound } from 'next/navigation';
 import ServicesPage, { type ServiceRecord } from '../../components/ServicesPage/ServicesPage';
 import { assertPublicDataAvailable, getServerPublicData } from '../../lib/server-public-data';
-import type { ProductRecord, ProductCategory } from '../../components/ProductCard/ProductCard';
-import type { WorkRecord } from '../../components/WorksShowcase/WorksShowcase';
+import { RelatedEquipment } from '../../components/SeoExtras/SeoExtras';
 import type { ContactRecord } from '../../components/SiteFooter/SiteFooter';
 
 export const dynamic = 'force-dynamic';
@@ -25,14 +24,14 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function ServiceDetailRoute({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [result, products, categories, works, contacts] = await Promise.all([
+  const [result, contacts] = await Promise.all([
     loadServices(),
-    getServerPublicData<ProductRecord[]>('/products'),
-    getServerPublicData<ProductCategory[]>('/categories'),
-    getServerPublicData<WorkRecord[]>('/works'),
     getServerPublicData<ContactRecord[]>('/contacts'),
   ]);
   assertPublicDataAvailable(result, 'services');
-  if (!result.data!.some((item) => item.slug === slug)) notFound();
-  return <ServicesPage slug={slug} initialServices={result.data} initialError={!result.data && result.status !== 200} initialProducts={products.data || []} initialCategories={categories.data || []} initialWorks={works.data || []} initialContacts={contacts.data || []} />;
+  const service = result.data!.find(item => item.slug === slug);
+  if (!service) notFound();
+  return <ServicesPage slug={slug} initialServices={[service]} initialContacts={contacts.data || []}>
+    <RelatedEquipment slugs={service.payload?.productSlugs} />
+  </ServicesPage>;
 }

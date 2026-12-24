@@ -18,6 +18,7 @@ export type WorkRecord = {
     content?: string;
     media?: WorkMedia[];
     stages?: WorkStage[];
+    productSlugs?: string[];
   };
 };
 
@@ -34,7 +35,7 @@ function getLegacyStages(content = ''): WorkStage[] {
     .map((description) => ({ description }));
 }
 
-export default function WorkDetail({ slug, initialWork, initialError = false }: { slug: string; initialWork?: WorkRecord | null; initialError?: boolean }) {
+export default function WorkDetail({ slug, initialWork, initialError = false, children }: { children?: React.ReactNode; slug: string; initialWork?: WorkRecord | null; initialError?: boolean }) {
   const [work, setWork] = useState<WorkRecord | null>(initialWork ?? null);
   const [loading, setLoading] = useState(initialWork === undefined && !initialError);
   const [hasError, setHasError] = useState(initialError);
@@ -81,7 +82,7 @@ export default function WorkDetail({ slug, initialWork, initialError = false }: 
     return (
       <main className={WorkDetailStyles["work-detail"]}>
         <div className={WorkDetailStyles["work-detail__inner"]}>
-          <a className={WorkDetailStyles["work-detail__back"]} href="/works/">Все проекты</a>
+          <a className={WorkDetailStyles["work-detail__back"]} href="/works">Все проекты</a>
           <h1>{hasError ? 'Не удалось загрузить проект' : 'Работа не найдена'}</h1>
           <p className={WorkDetailStyles["work-detail__message"]}>{hasError ? 'Попробуйте обновить страницу позже.' : 'Откройте список опубликованных работ и выберите другой пример.'}</p>
         </div>
@@ -98,7 +99,7 @@ export default function WorkDetail({ slug, initialWork, initialError = false }: 
   return (
     <main className={WorkDetailStyles["work-detail"]}>
       <div className={WorkDetailStyles["work-detail__inner"]}>
-          <a className={WorkDetailStyles["work-detail__back"]} href="/works/">Все проекты</a>
+          <a className={WorkDetailStyles["work-detail__back"]} href="/works">Все проекты</a>
         <header className={WorkDetailStyles["work-detail__heading"]}>
           <h1>{work.title}</h1>
           {!stages.length && work.payload?.description && <p>{work.payload.description}</p>}
@@ -107,7 +108,7 @@ export default function WorkDetail({ slug, initialWork, initialError = false }: 
         {media.length > 0 && (
           <section className={WorkDetailStyles["work-detail__media"]} aria-label={`Фото и видео: ${work.title}`}>
             {/\.(mp4|webm)(\?|$)/i.test(media[currentIndex])
-              ? <video key={media[currentIndex]} src={media[currentIndex]} controls preload="metadata" aria-label={`Видео: ${work.title}`} />
+              ? <video key={media[currentIndex]} src={media[currentIndex]} poster={media[currentIndex] + "/poster"} controls preload="metadata" aria-label={`Видео: ${work.title}`} />
               : <img src={media[currentIndex]} alt={`${work.title} — фото ${currentIndex + 1}`} decoding="async" />}
             {media.length > 1 && <div className={WorkDetailStyles["work-detail__media-controls"]}>
               <button type="button" aria-label="Предыдущее фото или видео" onClick={() => setMediaIndex((currentIndex + media.length - 1) % media.length)}>‹</button>
@@ -136,6 +137,7 @@ export default function WorkDetail({ slug, initialWork, initialError = false }: 
             </ol>
           </section>
         )}
+        {children}
       </div>
     </main>
   );

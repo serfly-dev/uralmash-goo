@@ -143,6 +143,24 @@ db.exec(`
     created_at TEXT NOT NULL
   );
 `);
+// Apply the initial editorial content once; removing an entry later does not recreate it.
+const initialSeoModule = resolve(root, 'server/seo-content.mjs');
+if (existsSync(initialSeoModule)) {
+  db.exec('CREATE TABLE IF NOT EXISTS content_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
+  if (!db.prepare('SELECT name FROM content_migrations WHERE name=?').get('initial-seo-content-v1')) {
+    const { initialSeoContent } = await import('./seo-content.mjs');
+    const catalogCorrections = existsSync(resolve(root, 'server/catalog-copy.mjs')) ? await import('./catalog-copy.mjs') : null;
+    const now = new Date().toISOString();
+    const insert = db.prepare('INSERT OR IGNORE INTO admin_content(type,slug,title,payload_json,published,sort_order,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)');
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if (catalogCorrections) catalogCorrections.applyCatalogCorrections(db, now);
+      for (const row of initialSeoContent) insert.run(row.type, row.slug, row.title, JSON.stringify(row.payload), row.published ? 1 : 0, Number(row.sort_order) || 0, now, now);
+      db.prepare('INSERT INTO content_migrations(name,applied_at) VALUES(?,?)').run('initial-seo-content-v1', now);
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+  }
+}
 // Preserve existing product values while making their names available in the shared directory.
 {
   const known = new Set(db.prepare("SELECT title FROM admin_content WHERE type='specifications'").all().map((row) => row.title));
@@ -556,8 +574,49 @@ app.post('/api/auth/logout', (req, res) => {
 app.get('/api/admin/overview', requireAdmin, (_req, res) => {
   res.json({ sections: ['Каталог', 'Заявки', 'Услуги', 'Отзывы', 'Работы', 'Контакты'] });
 });
-const contentTypes = new Set(['products','categories','tags','specifications','services','reviews','works','contacts']);
+const contentTypes = new Set(['products','categories','tags','specifications','services','reviews','works','contacts','articles','faqs']);
+const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const publicMediaLookup = db.prepare('SELECT id FROM media_files WHERE filename=?');
+function articleSlugConflict(slug, id = 0) {
+  return db.prepare("SELECT id,slug,payload_json FROM admin_content WHERE type='articles' AND id<>?").all(Number(id)).some(row => row.slug === slug || (JSON.parse(row.payload_json).previousSlugs || []).includes(slug));
+}
+function mediaExists(item) {
+  const url = typeof item === 'string' ? item : item?.url;
+  if (typeof url !== 'string') return false;
+  if (!url.startsWith('/media/')) return true;
+  const filename = url.slice('/media/'.length);
+  return /^[a-f0-9]{40}\.(?:jpg|jpeg|png|webp|mp4|webm|pdf)$/i.test(filename) && existsSync(resolve(uploadsPath, filename)) && Boolean(publicMediaLookup.get(filename));
+}
+function availableMedia(items) { return Array.isArray(items) ? items.filter(mediaExists) : []; }
+function publicPayload(row) {
+  const payload = JSON.parse(row.payload_json);
+  if (row.type === 'articles' || row.type === 'faqs') {
+    const field = row.type === 'articles' ? 'body' : 'answer';
+    payload[field] = (payload[field] || '').replace(/!\[([^\]]*)\]\((\/media\/[a-f0-9]{40}\.(?:jpg|jpeg|png|webp))\)/gi,
+      (match, alt, path) => mediaExists(path) ? match : alt);
+  }
+  if (['services', 'works'].includes(row.type)) {
+    if (Array.isArray(payload.media)) payload.media = availableMedia(payload.media);
+    if (Array.isArray(payload.stages)) payload.stages = payload.stages.map(stage => ({ ...stage, image: stage.image && mediaExists(stage.image) ? stage.image : '' }));
+  }
+  if (row.type === 'articles' && payload.cover && !mediaExists(payload.cover)) payload.cover = '';
+  return payload;
+}
+
 function validPayload(type,payload){
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return false;
+  if (type === 'faqs' && (typeof payload.answer !== 'string' || !payload.answer.trim() || typeof payload.target !== 'string' || !/^(?:home|(?:category|product):[a-z0-9]+(?:-[a-z0-9]+)*)$/.test(payload.target))) return false;
+  if (type === 'articles') {
+    if (payload.publishedAt && !Number.isFinite(Date.parse(payload.publishedAt))) return false;
+    if (typeof payload.excerpt !== 'string' || typeof payload.body !== 'string') return false;
+    for (const key of ['cover','coverAlt','author','reviewer','publishedAt','seoTitle','seoDescription']) if (payload[key] !== undefined && typeof payload[key] !== 'string') return false;
+    if (payload.cover && !/^\/media\/[a-f0-9]{40}\.(?:jpg|png|webp)$/.test(payload.cover)) return false;
+    for (const key of ['productSlugs','workSlugs','categorySlugs','previousSlugs']) if (payload[key] !== undefined && (!Array.isArray(payload[key]) || payload[key].some(item => typeof item !== 'string' || !slugPattern.test(item)))) return false;
+  }
+  if (type === 'products') {
+    for (const item of [payload, ...(Array.isArray(payload.variants) ? payload.variants : [])]) for (const key of ['seoTitle','seoDescription']) if (item[key] !== undefined && typeof item[key] !== 'string') return false;
+  }
+  if (['services','works'].includes(type) && payload.productSlugs !== undefined && (!Array.isArray(payload.productSlugs) || payload.productSlugs.some(item => typeof item !== 'string' || !slugPattern.test(item)))) return false;
   if(type==='products' && payload.passport != null && (typeof payload.passport !== 'string' || (payload.passport !== '' && !/^\/media\/[a-f0-9]{40}\.pdf$/.test(payload.passport)))) return false;
   if(type==='products' && payload.passport && !db.prepare("SELECT id FROM media_files WHERE filename=? AND mime_type='application/pdf'").get(payload.passport.slice(7))) return false;
   if(type==='products' && payload.priceIsFrom !== undefined && typeof payload.priceIsFrom !== 'boolean') return false;
@@ -678,13 +737,21 @@ function cleanSourcePath(value) {
     return '';
   }
 }
+function requestPageLabel(path) {
+  const labels = { '/': 'с главной страницы', '/services': 'со страницы услуг', '/contacts': 'со страницы контактов', '/catalog': 'из каталога', '/about': 'со страницы о компании', '/works': 'со страницы выполненных работ' };
+  if (labels[path]) return labels[path];
+  if (path === '/articles' || path.startsWith('/articles/')) return 'со страницы статей';
+  if (path.startsWith('/catalog/')) return 'со страницы товара или каталога';
+  return path ? `со страницы ${path}` : 'с сайта';
+}
 function resolveRequestSubject(intent, body) {
+  const page = requestPageLabel(cleanSourcePath(body.sourcePath));
   const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
   if ((intent === 'repair' || intent === 'project') && body.serviceSlug !== undefined) {
     if (body.serviceSlug === '') return null;
     if (typeof body.serviceSlug !== 'string' || !slugPattern.test(body.serviceSlug)) return null;
     const service = db.prepare("SELECT title FROM admin_content WHERE type='services' AND slug=? AND published=1").get(body.serviceSlug);
-    return service ? service.title.slice(0, 300) : null;
+    return service ? `${intent === 'repair' ? 'Заявка на ремонт' : 'Обсуждение проекта'}: ${service.title} — заявка ${page}`.slice(0, 500) : null;
   }
   if (intent === 'purchase' && (body.productSlug !== undefined || body.variantSlug !== undefined)) {
     if (typeof body.productSlug !== 'string' || !slugPattern.test(body.productSlug)
@@ -692,15 +759,16 @@ function resolveRequestSubject(intent, body) {
     const product = db.prepare("SELECT title, payload_json FROM admin_content WHERE type='products' AND slug=? AND published=1").get(body.productSlug);
     if (!product) return null;
     const variants = JSON.parse(product.payload_json).variants || [];
-    if (!variants.length && body.variantSlug === 'default') return product.title.slice(0, 400);
+    if (!variants.length && body.variantSlug === 'default') return `Интересует покупка: ${product.title}`.slice(0, 500);
     const variant = variants.find((item) => item.slug === body.variantSlug);
     if (!variant) return null;
     const variantName = typeof variant.name === 'string' && variant.name.trim() ? variant.name.trim() : variant.slug;
-    return `${product.title} — ${variantName}`.slice(0, 400);
+    return `Интересует покупка: ${product.title} — ${variantName}`.slice(0, 500);
   }
   if ((intent !== 'purchase' && (body.productSlug !== undefined || body.variantSlug !== undefined))
     || (!['repair', 'project'].includes(intent) && body.serviceSlug !== undefined)) return null;
-  return '';
+  const label = { general: 'Общая заявка', project: 'Обсуждение проекта', repair: 'Заявка на ремонт', purchase: 'Интересует покупка оборудования' }[intent];
+  return `${label} — заявка ${page}`.slice(0, 500);
 }
 function normalizeRequestName(value) {
   return value.normalize('NFKC').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
@@ -717,6 +785,11 @@ app.post('/api/admin/content/:type', originGuard, requireAdmin, (req,res) => {
   const {type}=req.params,{slug,title,payload={},published=false,sortOrder=0}=req.body||{};
   if(!contentTypes.has(type))return res.sendStatus(404);
   if(typeof slug!=='string'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||typeof title!=='string'||!title.trim()||typeof payload!=='object'||Array.isArray(payload)||!validPayload(type,payload))return res.status(400).json({error:type==='products'?'Варианты должны иметь уникальный slug и целую цену в рублях.':'Проверьте название, адрес и данные записи.'});
+  if (type === 'articles' && published) {
+    if (!payload.body.trim() || !payload.excerpt.trim()) return res.status(400).json({error:'Для публикации заполните анонс и текст статьи.'});
+    payload.publishedAt ||= new Date().toISOString();
+  }
+  if(type==='articles' && (articleSlugConflict(slug) || (payload.previousSlugs || []).length)) return res.status(409).json({error:'Такая ссылка уже используется в этом разделе.'});
   if(type==='specifications' && duplicateSpecification(title)) return res.status(409).json({error:'Характеристика с таким названием уже существует.'});
   if(type==='categories'&&!validCategoryParent(null,payload.parentId))return res.status(400).json({error:'Выберите существующую родительскую категорию.'});
   const now=new Date().toISOString();
@@ -726,6 +799,18 @@ app.put('/api/admin/content/:type/:id', originGuard, requireAdmin, (req,res)=>{
   const {type,id}=req.params,{slug,title,payload={},published=false,sortOrder=0}=req.body||{};
   if(!contentTypes.has(type))return res.sendStatus(404);
   if(typeof slug!=='string'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)||typeof title!=='string'||!title.trim()||typeof payload!=='object'||Array.isArray(payload)||!validPayload(type,payload))return res.status(400).json({error:type==='products'?'Варианты должны иметь уникальный slug и целую цену в рублях.':'Проверьте название, адрес и данные записи.'});
+  if(type==='articles') {
+    const previous = db.prepare("SELECT slug,payload_json FROM admin_content WHERE type='articles' AND id=?").get(Number(id));
+    if (!previous) return res.sendStatus(404);
+    if (articleSlugConflict(slug, id)) return res.status(409).json({error:'Такая ссылка уже используется в этом разделе.'});
+    const prior = JSON.parse(previous.payload_json);
+    if (published) {
+      if (!payload.body.trim() || !payload.excerpt.trim()) return res.status(400).json({error:'Для публикации заполните анонс и текст статьи.'});
+      payload.publishedAt ||= prior.publishedAt || new Date().toISOString();
+    }
+    const history = prior.previousSlugs || [];
+    payload.previousSlugs = [...new Set([...history, ...(previous.slug !== slug ? [previous.slug] : [])])].filter(item => item !== slug);
+  }
   if(type==='specifications') {
     if(duplicateSpecification(title,Number(id))) return res.status(409).json({error:'Характеристика с таким названием уже существует.'});
     const previous=db.prepare("SELECT title,payload_json FROM admin_content WHERE type='specifications' AND id=?").get(Number(id));
@@ -780,17 +865,42 @@ app.post('/api/callback', originGuard, (req, res) => {
   }
   return res.status(201).json({ id: Number(result.lastInsertRowid), status: 'Новая' });
 });
+// Three imported MOD variants also have standalone public records. Only reuse
+// their gallery when the actual model, price and complete specification agree.
+const modSources = new Map([
+  ['mod-02', 'otsadochnaya-mashina-mod-02-322572266'],
+  ['mod-025', 'otsadochnaya-mashina-mod-025-322572265'],
+  ['mod-05', 'otsadochnaya-mashina-mod-05-212986663'],
+]);
+const gallerySource = db.prepare("SELECT title,payload_json FROM admin_content WHERE type='products' AND published=1 AND slug=?");
+function variantGallery(row, payload, variant) {
+  if (!variant.media?.length) return availableMedia(payload.media);
+  const own = availableMedia(variant.media);
+  if (own.length || row.slug !== 'otsadochnaya-mashina-mod-dlya-zolota-318307794') return own;
+  const source = modSources.get(variant.slug);
+  if (!source || variant.name !== variant.slug.replace('mod-', 'МОД-')) return [];
+  const record = gallerySource.get(source);
+  if (record?.title !== 'Отсадочная машина ' + variant.name) return [];
+  const model = JSON.parse(record.payload_json);
+  if (model.hideFromCatalog || model.variants?.length || model.priceRub !== variant.priceRub) return [];
+  const facts = { ...payload.characteristics, ...variant.characteristics };
+  const expected = Object.entries(model.characteristics || {});
+  if (!expected.length || expected.length !== Object.keys(facts).length ||
+      expected.some(([name, value]) => facts[name] !== value)) return [];
+  return availableMedia(model.media);
+}
+
 function serializePublicProduct(row) {
   const payload=JSON.parse(row.payload_json);
   const variants=(payload.variants||[]).map((variant)=>({
     ...variant,
     characteristics:{...(payload.characteristics||{}),...(variant.characteristics||{})},
-    media:variant.media?.length?variant.media:(payload.media||[]),
+    media:variantGallery(row, payload, variant),
     href:`/catalog/product/${row.slug}/${variant.slug}`
   }));
-  return {id:Number(row.id),slug:row.slug,title:row.title,description:payload.description||'',passport:payload.passport||'',featuredOnHome:payload.featuredOnHome===true,media:payload.media||[],characteristics:payload.characteristics||{},categories:payload.categoryIds||[],tags:payload.tagIds||[],priceIsFrom:variants.length > 0 || payload.priceIsFrom !== false,priceFromRub:variants.length?Math.min(...variants.map(v=>v.priceRub)):(payload.priceRub ?? null),variants,sortOrder:row.sort_order,updatedAt:row.updated_at};
+  return {id:Number(row.id),slug:row.slug,title:row.title,description:payload.description||'',seoTitle:payload.seoTitle||'',seoDescription:payload.seoDescription||'',passport:payload.passport && mediaExists(payload.passport) ? payload.passport : '',featuredOnHome:payload.featuredOnHome===true,media:availableMedia(payload.media),characteristics:payload.characteristics||{},categories:payload.categoryIds||[],tags:payload.tagIds||[],priceIsFrom:variants.length > 0 || payload.priceIsFrom !== false,priceFromRub:variants.length?Math.min(...variants.map(v=>v.priceRub)):(payload.priceRub ?? null),variants,sortOrder:row.sort_order,updatedAt:row.updated_at};
 }
-app.get('/api/public/:type', (req,res)=>{if(!contentTypes.has(req.params.type))return res.sendStatus(404);const rows=db.prepare('SELECT id,type,slug,title,payload_json,sort_order,updated_at FROM admin_content WHERE type=? AND published=1 ORDER BY sort_order,id').all(req.params.type);res.json(rows.filter(r=>req.params.type!=='products'||JSON.parse(r.payload_json).hideFromCatalog!==true).map(r=>req.params.type==='products'?serializePublicProduct(r):({...r,payload:JSON.parse(r.payload_json)})));});
+app.get('/api/public/:type', (req,res)=>{if(!contentTypes.has(req.params.type))return res.sendStatus(404);const rows=db.prepare('SELECT id,type,slug,title,payload_json,sort_order,updated_at FROM admin_content WHERE type=? AND published=1 ORDER BY sort_order,id').all(req.params.type);res.json(rows.filter(r=>req.params.type!=='products'||JSON.parse(r.payload_json).hideFromCatalog!==true).map(r=>req.params.type==='products'?serializePublicProduct(r):({id:r.id,type:r.type,slug:r.slug,title:r.title,sort_order:r.sort_order,updated_at:r.updated_at,payload:publicPayload(r)})));});
 app.get('/api/public/products/:productSlug', (req,res)=>{
   const row=db.prepare("SELECT id,type,slug,title,payload_json,sort_order,updated_at FROM admin_content WHERE type='products' AND slug=? AND published=1").get(req.params.productSlug);
   if(!row)return res.sendStatus(404);
@@ -909,6 +1019,9 @@ app.post('/api/admin/media',originGuard,requireAdmin,mediaBodyParser,async (req,
     let original='Файл';try{original=decodeURIComponent(String(req.headers['x-file-name']||''))||original;}catch{}original=original.replace(/[\u0000-\u001f\u007f]/g,'').slice(0,180);
     const result=db.prepare('INSERT INTO media_files(filename,original_name,mime_type,size,created_at) VALUES(?,?,?,?,?)').run(filename,original,outputMime,stored.length,new Date().toISOString());
     res.status(201).json({id:Number(result.lastInsertRowid),url:`/media/${filename}`,name:original,type:outputMime,size:stored.length});
+    if (outputMime.startsWith('video/')) {
+      void Promise.allSettled([derivedVideo(filename, true), derivedVideo(filename, false)]);
+    }
   } catch {
     await unlink(filepath).catch(()=>{});
     return res.status(500).json({error:'Не удалось сохранить файл.'});
@@ -918,7 +1031,7 @@ app.post('/api/admin/media',originGuard,requireAdmin,mediaBodyParser,async (req,
 app.get('/api/admin/media',requireAdmin,(_req,res)=>res.json(db.prepare('SELECT id,filename,original_name AS name,mime_type AS type,size,created_at FROM media_files ORDER BY id DESC').all().map(x=>({...x,url:`/media/${x.filename}`}))));
 function payloadReferencesMedia(value, filename) {
   if (typeof value === 'string') {
-    if (value === filename) return true;
+    if (value === filename || value.includes(`/media/${filename}`)) return true;
     try { return new URL(value, 'http://local').pathname === `/media/${filename}`; } catch { return false; }
   }
   if (Array.isArray(value)) return value.some((item) => payloadReferencesMedia(item, filename));
@@ -1043,6 +1156,34 @@ async function derivedVideo(filename, poster) {
   }
   return mediaJobs.get(target);
 }
+const thumbnailCache = new Map();
+let thumbnailCacheBytes = 0;
+app.get('/media/:filename/thumb', async (req, res) => {
+  const { filename } = req.params;
+  if (!/^[a-f0-9]{40}\.(?:jpg|png|webp)$/.test(filename)) return res.sendStatus(404);
+  const row = db.prepare('SELECT mime_type FROM media_files WHERE filename=?').get(filename);
+  const file = resolve(uploadsPath, filename);
+  if (!row?.mime_type.startsWith('image/') || !existsSync(file)) return res.sendStatus(404);
+  try {
+    let image = thumbnailCache.get(filename);
+    if (image) { thumbnailCache.delete(filename); thumbnailCache.set(filename, image); }
+    else {
+      image = await sharp(file).rotate().resize({width:480, height:480, fit:'inside', withoutEnlargement:true}).webp({quality:78}).toBuffer();
+      if (thumbnailCache.has(filename)) image = thumbnailCache.get(filename);
+      else if (image.length <= 16 * 1024 * 1024) {
+        while (thumbnailCache.size >= 64 || thumbnailCacheBytes + image.length > 16 * 1024 * 1024) {
+          const oldest = thumbnailCache.keys().next().value;
+          thumbnailCacheBytes -= thumbnailCache.get(oldest).length;
+          thumbnailCache.delete(oldest);
+        }
+        thumbnailCache.set(filename, image);
+        thumbnailCacheBytes += image.length;
+      }
+    }
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.type('image/webp').send(image);
+  } catch { res.status(500).end(); }
+});
 app.get('/media/:filename/poster', async (req, res) => {
   const filename = req.params.filename;
   if (!/^[a-f0-9]{40}\.(mp4|webm)$/.test(filename) || !db.prepare("SELECT id FROM media_files WHERE filename=? AND mime_type LIKE 'video/%'").get(filename)) return res.sendStatus(404);

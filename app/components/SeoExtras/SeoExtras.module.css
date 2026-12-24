@@ -1,0 +1,21 @@
+.home {
+  width: min(100%, 1800px);
+  margin-inline: auto;
+  padding: 0 clamp(24px, 3.6vw, 60px) clamp(56px, 6vw, 100px);
+}
+.block {
+  min-width: 0;
+  margin-top: clamp(44px, 6vw, 90px);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.block > h2, .head h2 {
+  margin: 0 0 24px;
+  font: 600 clamp(26px, 3vw, 44px)/1.14 Oswald, Impact, sans-serif;
+}
+.head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 24px; }
+.head a, .links a { color: var(--blue); text-decoration: underline; text-underline-offset: 4px; }
+.head a { margin-bottom: 20px; font-weight: 600; }
+.links { display: grid; gap: 14px; padding: 0; list-style: none; font-size: 18px; }
+.extras { min-width: 0; }
+@media (max-width: 640px) { .home { padding-inline: 20px; } }

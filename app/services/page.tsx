@@ -18,5 +18,5 @@ export default async function ServicesRoute() {
     getServerPublicData<ContactRecord[]>('/contacts'),
   ]);
   assertPublicDataAvailable(services, 'services');
-  return <ServicesPage initialServices={services.data || []} initialError={!services.data && services.status !== 200} initialProducts={products.data || []} initialCategories={categories.data || []} initialWorks={works.data || []} initialContacts={contacts.data || []} />;
+  return <ServicesPage initialServices={services.data || []} initialError={!services.data && services.status !== 200} initialProducts={(products.data || []).filter(item => item.featuredOnHome)} initialCategories={categories.data || []} initialWorks={works.data || []} initialContacts={contacts.data || []} />;
 }

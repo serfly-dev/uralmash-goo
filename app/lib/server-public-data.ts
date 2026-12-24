@@ -1,7 +1,10 @@
+import { cache } from 'react';
+
 const apiOrigin = (process.env.API_INTERNAL_URL || `http://localhost:${process.env.API_PORT || 4000}`).replace(/\/+$/, '');
 const API_TIMEOUT_MS = 5000;
 
-export async function getServerPublicData<T>(path: string): Promise<{ status: number; data: T | null }> {
+// Reuse API responses within one server render, including its metadata pass.
+export const getServerPublicData = cache(async function getServerPublicData<T>(path: string): Promise<{ status: number; data: T | null }> {
   try {
     const response = await fetch(`${apiOrigin}/api/public${path}`, { cache: 'no-store', signal: AbortSignal.timeout(API_TIMEOUT_MS) });
     if (!response.ok) return { status: response.status, data: null };
@@ -13,7 +16,7 @@ export async function getServerPublicData<T>(path: string): Promise<{ status: nu
   } catch (error) {
     return { status: error instanceof Error && error.name === 'TimeoutError' ? 504 : 503, data: null };
   }
-}
+});
 
 export function getSiteUrl() {
   const value = process.env.NEXT_PUBLIC_SITE_URL || process.env.APP_ORIGIN;

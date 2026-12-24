@@ -72,9 +72,9 @@ export default function AboutPageContent({ featuredProducts, categories, works, 
               <p>ООО «Уралмаш ГОО» работает в Екатеринбурге. Компания проектирует, изготавливает и продаёт оборудование, дробильно-сортировочные и обогатительные линии.</p>
               <p>Оборудование применяется на разных этапах подготовки и переработки материала: от дробления до разделения по крупности и обогащения. Выбор машин и состав линии зависят от свойств сырья, требуемой производительности и условий площадки.</p>
               <div className={AboutPageContentStyles["about-company__links"]}>
-                <a className={"about-text-link" + " " + AboutPageContentStyles["about-text-link"]} href="/catalog/">Открыть каталог</a>
-                <a className={"about-text-link" + " " + AboutPageContentStyles["about-text-link"]} href="/services/">Направления</a>
-                <a className={"about-text-link" + " " + AboutPageContentStyles["about-text-link"]} href="/contacts/">Контакты</a>
+                <a className={"about-text-link" + " " + AboutPageContentStyles["about-text-link"]} href="/catalog">Открыть каталог</a>
+                <a className={"about-text-link" + " " + AboutPageContentStyles["about-text-link"]} href="/services">Направления</a>
+                <a className={"about-text-link" + " " + AboutPageContentStyles["about-text-link"]} href="/contacts">Контакты</a>
               </div>
             </div>
           </section>

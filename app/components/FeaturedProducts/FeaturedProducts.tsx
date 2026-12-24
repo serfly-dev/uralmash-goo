@@ -44,7 +44,7 @@ export default function FeaturedProducts({ showCatalogFallback = false, initialP
     <section className={"services-page__catalog-link" + " " + FeaturedProductsStyles["services-page__catalog-link"]} aria-labelledby="services-catalog-heading">
       <p className={"services-page__eyebrow" + " " + ServicesPageStyles["services-page__eyebrow"]}>ОБОРУДОВАНИЕ</p>
       <h2 id="services-catalog-heading">Оборудование в каталоге</h2>
-      <a href="/catalog/">Перейти в каталог</a>
+      <a href="/catalog">Перейти в каталог</a>
     </section>
   ) : null;
 
@@ -58,7 +58,7 @@ export default function FeaturedProducts({ showCatalogFallback = false, initialP
         })}
       </div>
       <div className={FeaturedProductsStyles["featured-products__footer"]}>
-        <a className={FeaturedProductsStyles["featured-products__catalog"]} href="/catalog/">
+        <a className={FeaturedProductsStyles["featured-products__catalog"]} href="/catalog">
           Весь каталог
         </a>
       </div>

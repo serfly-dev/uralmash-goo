@@ -254,3 +254,7 @@
 }
 .product-page__passport:hover { text-decoration: underline; }
 .product-page__passport:focus-visible { outline: 3px solid #8895d4; outline-offset: 3px; }
+
+.product-page__breadcrumbs { margin-bottom: 28px; color: var(--muted); line-height: 1.6; }
+.product-page__breadcrumbs a { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; }
+.product-page__breadcrumbs a:focus-visible { outline: 3px solid #8895d4; outline-offset: 3px; }

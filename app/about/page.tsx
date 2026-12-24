@@ -14,5 +14,5 @@ export default async function AboutPage() {
     getServerPublicData<WorkRecord[]>('/works'),
     getServerPublicData<ContactRecord[]>('/contacts'),
   ]);
-  return <AboutPageContent featuredProducts={products.data || []} categories={categories.data || []} works={works.data || []} contacts={contacts.data || []} />;
+  return <AboutPageContent featuredProducts={(products.data || []).filter(item => item.featuredOnHome)} categories={categories.data || []} works={works.data || []} contacts={contacts.data || []} />;
 }

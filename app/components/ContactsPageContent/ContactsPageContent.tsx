@@ -4,6 +4,7 @@ import ContactsPageContentStyles from './ContactsPageContent.module.css';
 import { useEffect, useState } from 'react';
 import SiteHeader from '../SiteHeader/SiteHeader';
 import SiteFooter from '../SiteFooter/SiteFooter';
+import { phoneHref } from '../../lib/phone';
 import { publicApi } from '../../lib/api';
 import SocialLinks from '../SocialLinks/SocialLinks';
 
@@ -124,7 +125,7 @@ export default function ContactsPage({ initialContacts, initialError = false }: 
                         <div className={ContactsPageContentStyles["contacts-page__item"]}>
                           <svg className={ContactsPageContentStyles["contacts-page__icon"]} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7l.5 2.8a2 2 0 0 1-.6 1.8L7.7 9.6a16 16 0 0 0 6.7 6.7l1.3-1.3a2 2 0 0 1 1.8-.6l2.8.5a2 2 0 0 1 1.7 2Z" /></svg>
                           <span>Телефон</span>
-                          <a href={`tel:${payload.phone.trim().replace(/[^\d+]/g, '')}`}>{payload.phone.trim()}</a>
+                          <a href={phoneHref(payload.phone)}>{payload.phone.trim()}</a>
                         </div>
                       )}
                       {payload.email?.trim() && (
@@ -166,7 +167,7 @@ export default function ContactsPage({ initialContacts, initialError = false }: 
           )}
           <div className={ContactsPageContentStyles["contacts-page__social"]}>
             <span>Социальные сети</span>
-            <SocialLinks contacts={contacts} />
+            <SocialLinks contacts={contacts} whatsappFallback="https://wa.me/79221502311" />
           </div>
           </div>
           {mapEmbedHref && (

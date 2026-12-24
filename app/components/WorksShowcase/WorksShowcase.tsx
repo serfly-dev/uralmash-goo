@@ -26,7 +26,7 @@ function WorkCard({ work, showDescription, compact = false }: { work: WorkRecord
   const media = work.payload?.media?.map(getMediaUrl).find(Boolean);
   const isVideo = Boolean(media && /\.(mp4|webm)(\?|$)/i.test(media));
   const description = work.payload?.description || work.payload?.content;
-  const detailHref = `/works/${encodeURIComponent(work.slug)}/`;
+  const detailHref = `/works/${encodeURIComponent(work.slug)}`;
 
   if (compact) {
     return (
@@ -42,7 +42,7 @@ function WorkCard({ work, showDescription, compact = false }: { work: WorkRecord
       {media && (
         <div className={WorksShowcaseStyles["home-work-card__media"]}>
           {isVideo
-            ? <video src={media} controls preload="metadata" aria-label={`Видео: ${work.title}`} />
+            ? <video src={media} poster={media + "/poster"} controls preload="metadata" aria-label={`Видео: ${work.title}`} />
             : <img src={media} alt={work.title} loading="lazy" decoding="async" />}
         </div>
       )}
@@ -98,7 +98,7 @@ export default function WorksShowcase({ mode, initialWorks, initialError = false
         ) : null}
         {(mode === 'home' || mode === 'about' || mode === 'preview') && (
           <div className={"home-works__footer" + " " + WorksShowcaseStyles["home-works__footer"]}>
-            <a href="/works/">Все проекты</a>
+            <a href="/works">Все проекты</a>
           </div>
         )}
       </div>

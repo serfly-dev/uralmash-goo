@@ -2,7 +2,7 @@
 
 .catalog-page {
   min-height: 100vh;
-  padding: clamp(36px, 5vw, 72px) clamp(20px, 4vw, 64px);
+  padding: clamp(24px, 3vw, 40px) clamp(20px, 4vw, 64px);
   background: var(--paper);
 }
 
@@ -78,12 +78,16 @@
 }
 
 .catalog-page__sort select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23293580' stroke-width='1.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 16px center;
   width: 100%;
   min-height: 52px;
   padding: 0 16px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: #fff;
+  background-color: #fff;
   color: var(--ink);
   font: inherit;
   transition: border-color 160ms ease, box-shadow 160ms ease;
@@ -540,3 +544,8 @@
     transform: translateY(0);
   }
 }
+
+.catalog-page__groups { width: min(100%, 1680px); margin: 0 auto 28px; display: flex; flex-wrap: wrap; gap: 10px; }
+.catalog-page__groups a { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 16px; border: 1px solid var(--line); background: white; color: var(--blue); font-weight: 600; }
+.catalog-page__groups a:hover { border-color: var(--blue); }
+.catalog-page__groups a:focus-visible { outline: 3px solid #8895d4; outline-offset: 3px; }

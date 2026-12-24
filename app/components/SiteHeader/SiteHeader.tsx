@@ -8,7 +8,7 @@ export const siteNavigation = [
   ['Главная', '/'],
   ['Каталог', '/catalog'],
   ['Направления', '/services'],
-  ['Проекты', '/works/'],
+  ['Проекты', '/works'],
   ['О компании', '/about'],
   ['Контакты', '/contacts'],
 ] as const;

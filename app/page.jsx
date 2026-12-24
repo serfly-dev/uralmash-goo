@@ -1,4 +1,5 @@
 import { publicMetadata } from './lib/seo';
+import SeoExtras from './components/SeoExtras/SeoExtras';
 import HomePageContent from './components/HomePageContent/HomePageContent';
 import { getServerPublicData } from './lib/server-public-data';
 
@@ -13,7 +14,8 @@ export default async function Home() {
     getServerPublicData('/contacts'),
   ]);
   return <HomePageContent
-    featuredProducts={products.data || []}
+    featuredProducts={(products.data || []).filter(item => item.featuredOnHome)}
+    extras={<SeoExtras target="home" />}
     categories={categories.data || []}
     reviews={reviews.data || []}
     works={works.data || []}

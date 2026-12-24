@@ -105,3 +105,5 @@
   outline: 3px solid #8895d4;
   outline-offset: 3px;
 }
+
+.featured-product__placeholder { padding: 24px; color: var(--muted); font-size: 14px; text-align: center; }

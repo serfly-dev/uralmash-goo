@@ -23,7 +23,7 @@ const equipmentSlides = [
   { src: '/ball-mill.webp', alt: 'Промышленная шаровая мельница для измельчения руды', title: 'Шаровая мельница' },
 ];
 
-export default function HomePageContent({ featuredProducts, categories, reviews, works, contacts }) {
+export default function HomePageContent({ featuredProducts, categories, reviews, works, contacts, extras }) {
   const [activeSlide, setActiveSlide] = useState(0);
   const [homeMenuOpen, setHomeMenuOpen] = useState(false);
   const homeMenuButtonRef = useRef(null);
@@ -307,7 +307,7 @@ export default function HomePageContent({ featuredProducts, categories, reviews,
             <h2 className={HomePageContentStyles["home-repair__heading"]} id="home-repair-heading">От оборудования до производственной линии</h2>
             <p className={HomePageContentStyles["home-repair__description"]}>Проектируем, изготавливаем и продаём дробильно-сортировочное оборудование и обогатительные линии.</p>
             <RequestButton className={HomePageContentStyles["home-repair__action"]} intent="project">Обсудить проект</RequestButton>
-            <a className={[HomePageContentStyles["home-repair__action"], HomePageContentStyles["home-repair__link"]].join(' ')} href="/services/">Все направления</a>
+            <a className={[HomePageContentStyles["home-repair__action"], HomePageContentStyles["home-repair__link"]].join(' ')} href="/services">Все направления</a>
           </article>
           <figure className={HomePageContentStyles["home-repair__figure"]}>
             <img
@@ -325,6 +325,7 @@ export default function HomePageContent({ featuredProducts, categories, reviews,
       </section>
       <WorksShowcase mode="home" initialWorks={works} />
       <ReviewsShowcase initialReviews={reviews} />
+      {extras}
       <FinalCta />
       </main>
       <SiteFooter initialContacts={contacts} />

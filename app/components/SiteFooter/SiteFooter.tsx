@@ -2,6 +2,7 @@
 
 import SiteFooterStyles from './SiteFooter.module.css';
 import { useEffect, useState } from 'react';
+import { phoneHref } from '../../lib/phone';
 import { publicApi } from '../../lib/api';
 import SocialLinks from '../SocialLinks/SocialLinks';
 const defaultPhone = '+7 (922) 150-23-11';
@@ -79,24 +80,14 @@ export default function SiteFooter({ initialContacts }: { initialContacts?: Cont
             <ul>
               <li><a href="/catalog">Оборудование</a></li>
               <li><a href="/services">Направления</a></li>
-              <li><a href="/works/">Проекты</a></li>
+              <li><a href="/works">Проекты</a></li>
+              <li><a href="/articles">Статьи</a></li>
               <li><a href="/about">О компании</a></li>
               <li><a href="/contacts">Контакты</a></li>
               <li><a href="/privacy-policy">Политика обработки персональных данных</a></li>
-              <li><button type="button" onClick={() => window.dispatchEvent(new Event('open-cookie-settings'))}>Настройки cookie</button></li>
+              <li><a href="/cookie-settings">Настройки cookie</a></li>
             </ul>
           </nav>
-
-          <div className={SiteFooterStyles["site-footer__directions"]}>
-            <h2>Оборудование</h2>
-            <ul>
-              <li>Дробилки</li>
-              <li>Грохоты</li>
-              <li>Мельницы</li>
-              <li>Сепарационное оборудование</li>
-              <li>Питатели</li>
-            </ul>
-          </div>
 
           <div className={SiteFooterStyles["site-footer__contacts"]}>
             <h2>Связаться с нами</h2>
@@ -109,7 +100,7 @@ export default function SiteFooter({ initialContacts }: { initialContacts?: Cont
                   <div className={SiteFooterStyles["site-footer__contact-entry"]} key={contact.id}>
                     {contact.title?.trim() && <strong>{contact.title.trim()}</strong>}
                     {payload.phone?.trim() && (
-                      <a className={"site-footer__phone"} href={`tel:${payload.phone.trim().replace(/[^\d+]/g, '')}`}>
+                      <a className={"site-footer__phone"} href={phoneHref(payload.phone)}>
                         {payload.phone.trim()}
                       </a>
                     )}
@@ -120,7 +111,7 @@ export default function SiteFooter({ initialContacts }: { initialContacts?: Cont
                 );
               })}
             </address>
-            <SocialLinks contacts={contacts} />
+            <SocialLinks contacts={contacts} whatsappFallback="https://wa.me/79221502311" />
           </div>
         </div>
 

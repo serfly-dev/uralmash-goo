@@ -1,5 +1,6 @@
 import { publicMetadata } from '../../lib/seo';
 import { notFound } from 'next/navigation';
+import { RelatedEquipment } from '../../components/SeoExtras/SeoExtras';
 import SiteHeader from '../../components/SiteHeader/SiteHeader';
 import WorkDetail, { type WorkRecord } from '../../components/WorkDetail/WorkDetail';
 import { assertPublicDataAvailable, getServerPublicData } from '../../lib/server-public-data';
@@ -27,5 +28,5 @@ export default async function WorkPage({ params }: { params: Promise<{ slug: str
   assertPublicDataAvailable(result, 'works');
   const work = result.data!.find((item) => item.slug === slug) || null;
   if (!work) notFound();
-  return <><SiteHeader /><WorkDetail slug={slug} initialWork={work} initialError={!result.data && result.status !== 200} /></>;
+  return <><SiteHeader /><WorkDetail slug={slug} initialWork={work} ><RelatedEquipment slugs={work.payload?.productSlugs} /></WorkDetail></>;
 }

@@ -13,7 +13,7 @@ export type ServiceRecord = {
   id: number;
   slug: string;
   title: string;
-  payload?: { description?: string; content?: string; media?: Array<string | { url?: string }> };
+  payload?: { productSlugs?: string[]; description?: string; content?: string; media?: Array<string | { url?: string }> };
 };
 
 function normalizeText(value: string) {
@@ -25,7 +25,7 @@ function getMediaUrl(item: string | { url?: string }) {
   return url.startsWith('/') ? `${apiOrigin}${url}` : url;
 }
 
-export default function ServicesPage({ slug, initialServices, initialError = false, initialProducts, initialCategories, initialWorks, initialContacts }: { slug?: string; initialServices?: ServiceRecord[] | null; initialError?: boolean; initialProducts?: import('../ProductCard/ProductCard').ProductRecord[]; initialCategories?: import('../ProductCard/ProductCard').ProductCategory[]; initialWorks?: import('../WorksShowcase/WorksShowcase').WorkRecord[]; initialContacts?: import('../SiteFooter/SiteFooter').ContactRecord[] }) {
+export default function ServicesPage({ children, slug, initialServices, initialError = false, initialProducts, initialCategories, initialWorks, initialContacts }: { children?: React.ReactNode; slug?: string; initialServices?: ServiceRecord[] | null; initialError?: boolean; initialProducts?: import('../ProductCard/ProductCard').ProductRecord[]; initialCategories?: import('../ProductCard/ProductCard').ProductCategory[]; initialWorks?: import('../WorksShowcase/WorksShowcase').WorkRecord[]; initialContacts?: import('../SiteFooter/SiteFooter').ContactRecord[] }) {
   const [services, setServices] = useState<ServiceRecord[] | null>(initialServices ?? null);
   const [hasError, setHasError] = useState(initialError);
 
@@ -62,7 +62,7 @@ export default function ServicesPage({ slug, initialServices, initialError = fal
                 <section className={"services-page__detail-hero" + " " + ServicesPageStyles["services-page__detail-hero"]} aria-labelledby="services-heading">
                   <div className={ServicesPageStyles["services-page__detail-intro"]}>
                     <div className={ServicesPageStyles["services-page__detail-copy"]}>
-                      <a className={"services-page__back" + " " + ServicesPageStyles["services-page__back"]} href="/services/">Все направления</a>
+                      <a className={"services-page__back" + " " + ServicesPageStyles["services-page__back"]} href="/services">Все направления</a>
                       <p className={"services-page__eyebrow" + " " + ServicesPageStyles["services-page__eyebrow"]}>Направления работы</p>
                       <h1 id="services-heading">{service.title}</h1>
                       {description && <p className={"services-page__lead" + " " + ServicesPageStyles["services-page__lead"]}>{description}</p>}
@@ -79,23 +79,24 @@ export default function ServicesPage({ slug, initialServices, initialError = fal
               {media.length ? <section className={"services-page__media" + " " + ServicesPageStyles["services-page__media"]} aria-label={`Материалы: ${service.title}`}>
                 {media.map(({ src, index }) => {
                   return isVideo(src)
-                    ? <video key={`${src}-${index}`} src={src} controls preload="metadata" aria-label={`Видео: ${service.title}`} />
+                    ? <video key={`${src}-${index}`} src={src} poster={src + "/poster"} controls preload="metadata" aria-label={`Видео: ${service.title}`} />
                     : <img key={`${src}-${index}`} src={src} alt={`${service.title}, фото ${index + 1}`} loading="lazy" decoding="async" />;
                 })}
               </section> : null}
 
+                {children}
               </div>
             </>
           ) : (
             <section className={ServicesPageStyles["services-page__unavailable"]} aria-live="polite">
-              <a className={"services-page__back" + " " + ServicesPageStyles["services-page__back"]} href="/services/">Все направления</a>
+              <a className={"services-page__back" + " " + ServicesPageStyles["services-page__back"]} href="/services">Все направления</a>
               <h1>{serviceState === 'loading' ? 'Загружаем направление…' : serviceState === 'error' ? 'Не удалось загрузить направление' : 'Направление не найдено'}</h1>
               <p>{serviceState === 'loading'
                 ? 'Загружаем опубликованные материалы.'
                 : serviceState === 'error'
                   ? 'Не удалось связаться с сервером. Попробуйте позже.'
                   : 'Откройте список направлений и выберите опубликованную запись.'}</p>
-              <a className={"services-page__primary" + " " + ServicesPageStyles["services-page__primary"]} href="/services/">К направлениям</a>
+              <a className={"services-page__primary" + " " + ServicesPageStyles["services-page__primary"]} href="/services">К направлениям</a>
             </section>
           )
         ) : (
@@ -120,7 +121,7 @@ export default function ServicesPage({ slug, initialServices, initialError = fal
                   <h3>{item.title}</h3>
                   <div>
                     {item.payload?.description && <p>{item.payload.description}</p>}
-                    <a className={ServicesPageStyles["services-page__direction-link"]} href={`/services/${encodeURIComponent(item.slug)}/`}>Подробнее о направлении</a>
+                    <a className={ServicesPageStyles["services-page__direction-link"]} href={`/services/${encodeURIComponent(item.slug)}`}>Подробнее о направлении</a>
                   </div>
                 </li>)}
               </ul>

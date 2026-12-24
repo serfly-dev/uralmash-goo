@@ -13,7 +13,7 @@
 
 .site-footer__main {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(150px, 0.7fr) minmax(190px, 0.8fr) minmax(240px, 1fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(150px, 0.7fr) minmax(240px, 1fr);
   gap: clamp(28px, 4vw, 64px);
   padding-bottom: clamp(36px, 4vw, 60px);
 }
@@ -180,7 +180,11 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  text-decoration: none;
+  transition: opacity 220ms ease;
 }
+
+.site-footer__credit:hover { opacity: .7; text-decoration: none; }
 
 .site-footer__credit img {
   display: block;

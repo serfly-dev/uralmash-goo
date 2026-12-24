@@ -49,6 +49,63 @@ test('callback limits and unreadable records do not hide readable requests', asy
     assert.equal((await detail.json()).message, 'А'.repeat(100));
     const invalid = await fetch(`${base}/api/admin/requests/${list[0].id}`, { headers:{cookie} });
     assert.match((await invalid.json()).error, /расшифровать/);
+    const timestamp = new Date().toISOString();
+    const insertContent = db.prepare('INSERT INTO admin_content(type, slug, title, payload_json, published, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 0, ?, ?)');
+    insertContent.run('products', 'pump', 'Насос', JSON.stringify({variants:[{slug:'model-a', name:'Модель А'}]}), timestamp, timestamp);
+    insertContent.run('products', 'plain', 'Двигатель', JSON.stringify({variants:[]}), timestamp, timestamp);
+    insertContent.run('services', 'repair', 'Ремонт редуктора', '{}', timestamp, timestamp);
+    db.prepare('UPDATE admin_content SET published=0 WHERE slug=?').run('repair');
+    insertContent.run('services', 'published-repair', 'Ремонт редуктора', '{}', timestamp, timestamp);
+    insertContent.run('products', 'hidden', 'Скрытый товар', JSON.stringify({variants:[]}), timestamp, timestamp);
+    db.prepare('UPDATE admin_content SET published=0 WHERE slug=?').run('hidden');
+    insertContent.run('products', 'fallback', 'Редуктор', JSON.stringify({variants:[{slug:'without-name'}]}), timestamp, timestamp);
+    const scenarios = [
+      [{intent:'general', sourcePath:'/contacts'}, 'Общая заявка — заявка со страницы контактов'],
+      [{intent:'project', sourcePath:'/'}, 'Обсуждение проекта — заявка с главной страницы'],
+      [{intent:'project', sourcePath:'/services'}, 'Обсуждение проекта — заявка со страницы услуг'],
+      [{intent:'general', sourcePath:'/other?x=1'}, 'Общая заявка — заявка со страницы /other'],
+      [{intent:'repair', serviceSlug:'published-repair', sourcePath:'/services'}, 'Заявка на ремонт: Ремонт редуктора — заявка со страницы услуг'],
+      [{intent:'purchase', productSlug:'pump', variantSlug:'model-a'}, 'Интересует покупка: Насос — Модель А'],
+      [{intent:'purchase', productSlug:'plain', variantSlug:'default'}, 'Интересует покупка: Двигатель'],
+      [{intent:'purchase', productSlug:'fallback', variantSlug:'without-name'}, 'Интересует покупка: Редуктор — without-name'],
+      [{intent:'project', serviceSlug:'published-repair', sourcePath:'/services'}, 'Обсуждение проекта: Ремонт редуктора — заявка со страницы услуг'],
+      [{intent:'repair', sourcePath:'/catalog/product/pump/model-a'}, 'Заявка на ремонт — заявка со страницы товара или каталога'],
+      [{intent:'purchase', sourcePath:'/catalog'}, 'Интересует покупка оборудования — заявка из каталога'],
+      [{intent:'general', sourcePath:'/about'}, 'Общая заявка — заявка со страницы о компании'],
+      [{intent:'general', sourcePath:'/works'}, 'Общая заявка — заявка со страницы выполненных работ'],
+      [{intent:'general', sourcePath:'//external.example'}, 'Общая заявка — заявка с сайта'],
+      [{}, 'Общая заявка — заявка с сайта'],
+    ];
+    for (const [context, expected] of scenarios) {
+      db.exec('DELETE FROM callback_rate_events');
+      const response = await fetch(`${base}/api/callback`, {method:'POST', headers, body:JSON.stringify({name:'Иван', phone:'+79991234567', consent:true, ...context})});
+      assert.equal(response.status, 201);
+      const result = await response.json();
+      const saved = await fetch(`${base}/api/admin/requests/${result.id}`, {headers:{cookie}});
+      const actual = (await saved.json()).subject_title;
+      assert.equal(actual, expected);
+      console.log(`Тема: ${actual}`);
+    }
+    db.exec('DELETE FROM callback_rate_events');
+    const invalidCases = [
+      {intent:'purchase', productSlug:'pump', variantSlug:'missing'},
+      {intent:'purchase', productSlug:'missing', variantSlug:'default'},
+      {intent:'purchase', productSlug:'hidden', variantSlug:'default'},
+      {intent:'purchase', productSlug:'pump'},
+      {intent:'purchase', productSlug:'BAD', variantSlug:'default'},
+      {intent:'project', serviceSlug:'repair'},
+      {intent:'project', serviceSlug:'missing'},
+      {intent:'repair', serviceSlug:''},
+      {intent:'general', serviceSlug:'published-repair'},
+      {intent:'project', productSlug:'pump', variantSlug:'model-a'},
+      {intent:'unknown'},
+    ];
+    for (const context of invalidCases) {
+      db.exec('DELETE FROM callback_rate_events');
+      const response = await fetch(`${base}/api/callback`, {method:'POST', headers, body:JSON.stringify({name:'Иван', phone:'+79991234567', consent:true, ...context})});
+      assert.equal(response.status, 400, JSON.stringify(context));
+      console.log(`Отклонено: ${JSON.stringify(context)} — ${response.status}`);
+    }
     db.close();
   } finally {
     if (child.exitCode === null) { child.kill(); await new Promise(r => child.once('exit', r)); }

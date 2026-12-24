@@ -5,6 +5,8 @@ import { adminApi, apiOrigin, authApi } from '../lib/api';
 import PasswordInput from './PasswordInput';
 import RequestDetail from './requests/RequestDetail';
 import CharacteristicFields from './CharacteristicFields';
+import { catalogGroups } from '../lib/catalog-seo';
+import { ArticleBody } from '../components/Editorial/Editorial';
 
 const modules = [
   ['products', 'Каталог'],
@@ -14,6 +16,8 @@ const modules = [
   ['services', 'Направления'],
   ['reviews', 'Отзывы'],
   ['works', 'Проекты'],
+  ['articles', 'Статьи'],
+  ['faqs', 'Вопросы и ответы'],
   ['contacts', 'Контакты'],
   ['privacy-policy', 'Политика персональных данных'],
   ['maintenance', 'Техническое обслуживание'],
@@ -22,7 +26,7 @@ const modules = [
 
 const navigationGroups = [
   { title: 'Справочники', items: ['categories', 'specifications', 'tags'] },
-  { title: 'Содержание сайта', items: ['services', 'works', 'reviews', 'contacts', 'privacy-policy'] },
+  { title: 'Содержание сайта', items: ['services', 'works', 'articles', 'faqs', 'reviews', 'contacts', 'privacy-policy'] },
   { title: 'Настройки', items: ['maintenance'] },
   { title: 'Доступ', items: ['username', 'password'] },
 ];
@@ -30,7 +34,7 @@ const settingsLabels = { username: 'Смена логина', password: 'Сме�
 const sectionLabel = (id) => modules.find(([key]) => key === id)?.[1] || settingsLabels[id] || id;
 
 const api = adminApi;
-const editable = ['products', 'categories', 'tags', 'specifications', 'services', 'reviews', 'works', 'contacts'];
+const editable = ['products', 'categories', 'tags', 'specifications', 'services', 'reviews', 'works', 'contacts', 'articles', 'faqs'];
 const mediaTypes = 'image/jpeg,image/png,image/webp,video/mp4,video/webm';
 const imageTypes = 'image/jpeg,image/png,image/webp';
 
@@ -47,6 +51,8 @@ function emptyPayload(section) {
   if (section === 'categories') return { parentId: null };
   if (section === 'specifications') return { valueType: 'text', unit: '', filterMode: 'values' };
   if (section === 'reviews') return { authorName: '', text: '' };
+  if (section === 'faqs') return { answer: '', target: 'home' };
+  if (section === 'articles') return { excerpt: '', body: '', cover: '', coverAlt: '', author: '', reviewer: '', publishedAt: '', seoTitle: '', seoDescription: '', productSlugs: [], workSlugs: [], categorySlugs: [] };
   if (section === 'services') return { description: '', content: '', media: [] };
   if (section === 'works') return { description: '', content: '', media: [], stages: [] };
   if (section === 'contacts') return { phone: '', email: '', address: '', workHours: '', max: '', whatsapp: '', telegram: '', legalName: '', inn: '', ogrn: '', legalAddress: '' };
@@ -96,6 +102,8 @@ function recordDisplayTitle(section, row) {
 
 function recordSummary(section, row) {
   if (section === 'reviews') return row.payload?.text || '';
+  if (section === 'faqs') return row.payload?.answer || '';
+  if (section === 'articles') return row.payload?.excerpt || '';
   if (section === 'services' || section === 'works') return row.payload?.description || row.payload?.content || '';
   return '';
 }
@@ -330,14 +338,30 @@ function MediaSelector({ label, help, mediaFiles, value, onChange, onUpload, onD
   );
 }
 
-function StructuredFields({ section, edit, setEdit, categories, tags, specifications, mediaFiles, onUpload, onDeleteMedia, onOpenCategory }) {
+function SlugListField({ value = [], label, options = [], onChange }) {
+  const [input, setInput] = useState(value.join(', '));
+  return <FormField label={label} help="Выберите из списка или укажите адреса через запятую. Удалите адрес, чтобы снять связь.">
+    <select aria-label={'Добавить в поле «' + label + '»'} value="" onChange={event => {
+      if (!event.target.value) return;
+      const next = [...value, event.target.value];
+      setInput(next.join(', '));
+      onChange(next);
+    }}>
+      <option value="">Добавить из списка</option>
+      {options.filter(item => !value.includes(item.slug)).map(item => <option key={item.slug} value={item.slug}>{item.title}</option>)}
+    </select>
+    <input value={input} onChange={(event) => { const next = event.target.value; setInput(next); onChange(next.split(',').map((item) => item.trim()).filter(Boolean)); }} />
+  </FormField>;
+}
+
+function StructuredFields({ section, choices, edit, setEdit, categories, tags, specifications, mediaFiles, onUpload, onDeleteMedia, onOpenCategory }) {
   const payload = edit.payload;
   const set = (key, value) => setEdit({ ...edit, payload: { ...payload, [key]: value } });
   const text = (key, label, options = {}) => (
     <FormField key={key} label={label} help={options.help}>
       {options.multiline
         ? <textarea rows={options.rows || 4} placeholder={options.placeholder} value={payload[key] || ''} onChange={(event) => set(key, event.target.value)} />
-        : <input type={options.type || 'text'} placeholder={options.placeholder} value={payload[key] ?? ''} onChange={(event) => set(key, event.target.value)} />}
+        : <input type={options.type || 'text'} placeholder={options.placeholder} value={options.type === 'date' ? (payload[key] || '').slice(0, 10) : payload[key] ?? ''} onChange={(event) => set(key, event.target.value)} />}
     </FormField>
   );
   const json = (key, label, help) => {
@@ -374,6 +398,32 @@ function StructuredFields({ section, edit, setEdit, categories, tags, specificat
     );
   };
 
+  const slugList = (key, label) => <SlugListField key={`${edit.id || 'new'}-${key}`} value={payload[key]} options={choices[key]} label={label} onChange={(value) => set(key, value)} />;
+
+  if (section === 'faqs') {
+    const [targetType, targetSlug = ''] = (payload.target || 'home').split(':');
+    return <>
+      {text('answer', 'Ответ', { multiline: true, rows: 5 })}
+      <FormField label="Где показать"><select value={targetType} onChange={(event) => set('target', event.target.value === 'home' ? 'home' : `${event.target.value}:`)}><option value="home">Главная страница</option><option value="category">Категория оборудования</option><option value="product">Карточка товара</option></select></FormField>
+      {targetType !== 'home' && <FormField label="Адрес категории или товара" help="Выберите страницу, на которой нужен этот ответ.">
+        <select required value={targetSlug} onChange={event => set('target', `${targetType}:${event.target.value}`)}>
+          <option value="">Выберите страницу</option>
+          {(targetType === 'category' ? catalogGroups : choices.productSlugs || []).map(item => <option key={item.slug} value={item.slug}>{item.title}</option>)}
+        </select></FormField>}
+    </>;
+  }
+
+  if (section === 'articles') return <>
+    {text('excerpt', 'Анонс', { multiline: true, rows: 3 })}
+    {text('body', 'Текст статьи', { multiline: true, rows: 18, help: 'Абзацы разделяйте пустой строкой, подзаголовки начинайте с ##. Для таблиц используйте строки с |. Фото — ![описание](/media/имя-файла).' })}
+    <MediaSelector label="Обложка" help="Выберите одно изображение." singleImage mediaFiles={mediaFiles} value={payload.cover ? [payload.cover] : []} onChange={(value) => set('cover', value[0] || '')} onUpload={onUpload} onDeleteMedia={onDeleteMedia} />
+    {text('coverAlt', 'Описание обложки')}
+    <div className="editor-grid">{text('author', 'Автор или организация')}{text('reviewer', 'Проверил')}{text('publishedAt', 'Дата публикации', { type: 'date' })}</div>
+    <div className="editor-grid">{text('seoTitle', 'Заголовок для поиска')}{text('seoDescription', 'Описание для поиска', { multiline: true, rows: 3 })}</div>
+    {slugList('productSlugs', 'Связанные товары')}{slugList('categorySlugs', 'Связанные категории')}{slugList('workSlugs', 'Связанные проекты')}
+    <details className="product-block product-disclosure"><summary>Предпросмотр текста</summary><article><h2>{edit.title || 'Название статьи'}</h2><p>{payload.excerpt}</p><ArticleBody body={payload.body || ''} /></article></details>
+  </>;
+
   if (section === 'products') {
     const variants = payload.variants || [];
     const characteristicCount = Object.keys(payload.characteristics || {}).length;
@@ -401,6 +451,7 @@ function StructuredFields({ section, edit, setEdit, categories, tags, specificat
           <summary><span><strong>Как выглядит на сайте</strong><small>Предпросмотр карточки в каталоге</small></span></summary>
           <ProductLivePreview edit={edit} />
         </details>
+        <details className="product-block product-disclosure"><summary>Поисковое описание</summary>{text('seoTitle', 'Заголовок для поиска')}{text('seoDescription', 'Описание для поиска', { multiline: true, rows: 3 })}</details>
         <p className="product-optional-heading">Дополнительно — заполните, если нужно</p>
         <details className="product-block product-disclosure" id="product-characteristics">
         <summary><span><strong>Характеристики</strong><small>{characteristicCount ? formatCount(characteristicCount, ['параметр', 'параметра', 'параметров']) : 'Мощность, производительность и другие параметры'}</small></span></summary>
@@ -431,6 +482,8 @@ function StructuredFields({ section, edit, setEdit, categories, tags, specificat
                   <input value={variant.article || ''} onChange={(event) => updateVariant(index, 'article', event.target.value)} />
                 </FormField>
               </div>
+              <FormField label="Заголовок варианта для поиска"><input value={variant.seoTitle || ''} onChange={(event) => updateVariant(index, 'seoTitle', event.target.value)} /></FormField>
+              <FormField label="Описание варианта для поиска"><textarea rows={3} value={variant.seoDescription || ''} onChange={(event) => updateVariant(index, 'seoDescription', event.target.value)} /></FormField>
               <CharacteristicFields specifications={specifications} value={variant.characteristics || {}} onChange={(value) => updateVariant(index, 'characteristics', value)} />
               <MediaSelector
                 label="Фото и видео варианта"
@@ -549,6 +602,7 @@ function StructuredFields({ section, edit, setEdit, categories, tags, specificat
           <div className="product-block__heading"><h3>Описание</h3><p>Расскажите о содержании страницы.</p></div>
           {text('description', 'Краткое описание', { multiline: true, rows: 3, help: 'Этот текст используется в списке раздела.' })}
           {!isWork && text('content', 'Описание направления', { multiline: true, help: 'Подробное описание проектирования, изготовления или поставки.' })}
+          {slugList('productSlugs', 'Связанные товары')}
         </section>
         <section className="product-block editor-group">
           <div className="product-block__heading"><h3>Фото и видео</h3><p>Добавьте материалы, которые увидят посетители сайта.</p></div>
@@ -749,6 +803,7 @@ export default function AdminDashboard({ username, productId = null, requestId =
   const [tags, setTags] = useState([]);
   const [specifications, setSpecifications] = useState([]);
   const [mediaFiles, setMediaFiles] = useState([]);
+  const [choices, setChoices] = useState({});
   const [mediaStorage, setMediaStorage] = useState(null);
   const editorRef = useRef(null);
   const adminErrorRef = useRef(null);
@@ -814,14 +869,18 @@ export default function AdminDashboard({ username, productId = null, requestId =
     try {
       const types = ['categories', 'tags', 'specifications'];
       const lookupRequests = types.map((type) => fetch(api + '/content/' + type, { credentials: 'include' }));
-      const needsMedia = ['products', 'services', 'works'].includes(section);
+      const needsMedia = ['products', 'services', 'works', 'articles'].includes(section);
       if (needsMedia) lookupRequests.push(fetch(api + '/media', { credentials: 'include' }));
+      const lists = ['articles', 'faqs', 'works', 'services'].includes(section) ? ['products', ...(section === 'articles' ? ['works'] : [])] : [];
+      for (const type of lists) lookupRequests.push(fetch(api + '/content/' + type, { credentials: 'include' }));
       const responses = await Promise.all(lookupRequests);
       const data = await Promise.all(responses.map(async (response) => response.ok ? response.json() : []));
       setCategories(data[0]);
       setTags(data[1]);
       setSpecifications(data[2]);
       setMediaFiles(needsMedia ? data[3] : []);
+      const offset = needsMedia ? 4 : 3;
+      setChoices({ productSlugs: data[offset] || [], workSlugs: data[offset + 1] || [], categorySlugs: catalogGroups });
     } catch {
       setError('Не удалось загрузить данные для формы.');
     }
@@ -1232,6 +1291,7 @@ export default function AdminDashboard({ username, productId = null, requestId =
               <section className={'editor-group' + (!['products', 'services', 'works', 'contacts'].includes(section) ? ' product-block' : '')}>
                 {!['products', 'services', 'works', 'contacts'].includes(section) && <div className="editor-group__title"><h3>{section === 'categories' ? 'Структура категории' : section === 'specifications' ? 'Настройки характеристики' : section === 'reviews' ? 'Содержание отзыва' : 'Дополнительно'}</h3></div>}
                 <StructuredFields
+                  choices={choices}
                   section={section}
                   edit={edit}
                   setEdit={setEdit}

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
-import { access, copyFile, cp, lstat, mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
+import { access, copyFile, cp, lstat, mkdtemp, rm, symlink } from 'node:fs/promises';
 import { createBootstrap } from './dev-authorized-bootstrap.mjs';
 import { createServer as createTcpServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -68,14 +68,12 @@ async function waitReady(url, child) {
 try {
   await access(sourceDb, constants.R_OK);
   workDir = await mkdtemp(join(tmpdir(), 'uralmash-admin-preview-'));
-  await mkdir(join(workDir, 'server'));
   const copyTree = async (name) => cp(join(root, name), join(workDir, name), { recursive: true, filter: async (path) => {
     if ((await lstat(path)).isSymbolicLink()) throw new Error(`Символические ссылки в ${name} не поддерживаются для безопасной копии.`);
     return true;
   } });
-  for (const name of ['app', 'public']) await copyTree(name);
+  for (const name of ['app', 'public', 'server']) await copyTree(name);
   for (const name of ['package.json', 'next.config.mjs', 'tsconfig.json', 'proxy.js']) await copyFile(join(root, name), join(workDir, name));
-  await copyFile(join(root, 'server', 'index.mjs'), join(workDir, 'server', 'index.mjs'));
   await symlink(join(root, 'node_modules'), join(workDir, 'node_modules'), 'dir');
   try { await copyFile(join(root, '.env.local'), join(workDir, '.env.local')); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }

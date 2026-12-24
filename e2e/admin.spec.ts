@@ -14,6 +14,8 @@ const sections = [
   ['Теги', 'Теги'],
   ['Направления', 'Направления'],
   ['Проекты', 'Проекты'],
+  ['Статьи', 'Статьи'],
+  ['Вопросы и ответы', 'Вопросы и ответы'],
   ['Отзывы', 'Отзывы'],
   ['Контакты', 'Контакты'],
   ['Политика персональных данных', 'Политика персональных данных'],
@@ -49,7 +51,7 @@ test('all admin sections open and render their current data states', async ({ pa
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto('/admin?section=overview');
   await expect(page.getByRole('heading', { name: 'Обзор', exact: true })).toBeVisible();
-  const overviewRequestState = page.locator('.overview-work-list').first().locator('.overview-inline-error, .overview-empty, .overview-work-item').first();
+  const overviewRequestState = page.locator('.overview-work-list').filter({ has: page.getByRole('heading', { name: 'Последние заявки', exact: true }) }).locator('.overview-inline-error, .overview-empty, .overview-work-item').first();
   await expect(overviewRequestState).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Черновики товаров' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('overview-1366x768.png') });

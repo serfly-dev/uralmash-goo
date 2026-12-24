@@ -1,0 +1,18 @@
+# Merge with the existing HTTP vhosts. Keep your ACME challenge configuration.
+# Only enable the TLS block after a certificate covering www has been issued.
+server {
+    listen 80;
+    server_name www.uralmash-goo.ru uralmash-goo.ru;
+    location / {
+        return 301 https://uralmash-goo.ru$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    server_name www.uralmash-goo.ru;
+    # Adjust both paths to the certificate actually installed on the server.
+    ssl_certificate /etc/letsencrypt/live/www.uralmash-goo.ru/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/www.uralmash-goo.ru/privkey.pem;
+    return 301 https://uralmash-goo.ru$request_uri;
+}

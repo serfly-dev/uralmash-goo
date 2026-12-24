@@ -11,7 +11,7 @@ export function publicMetadata(title: string, description: string, path: string)
   const siteUrl = getSiteUrl();
   const url = siteUrl ? `${siteUrl}${path}` : undefined;
   const image = siteUrl ? `${siteUrl}/seo-preview.jpg` : '/seo-preview.jpg';
-  const shortTitle = limit(title, 60);
+  const shortTitle = title.trim().replace(/\s+/g, ' ');
   const shortDescription = limit(description, 160);
   return {
     title: shortTitle,

@@ -118,6 +118,14 @@ export default function RequestModalProvider({ children }: { children: ReactNode
       if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : 'Не удалось отправить заявку. Попробуйте ещё раз.');
       setForm(emptyForm);
       setSent(true);
+      try {
+        const ym = (window as Window & { ym?: (id: number, method: string, goal: string) => void }).ym;
+        if (localStorage.getItem('analytics-consent-v1') === 'accepted' && typeof ym === 'function') {
+          ym(115195230, 'reachGoal', 'request_success');
+        }
+      } catch {
+        // Analytics must not affect a successfully submitted request.
+      }
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : 'Не удалось отправить заявку. Проверьте соединение и попробуйте ещё раз.');
     } finally {

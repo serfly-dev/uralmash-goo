@@ -1,6 +1,5 @@
 import { publicMetadata } from '../lib/seo';
 import CatalogPage, { type CatalogInitialData } from '../components/CatalogPage/CatalogPage';
-import { getProductImage } from '../components/ProductCard/ProductCard';
 import { assertPublicDataAvailable, getServerPublicData } from '../lib/server-public-data';
 
 export const dynamic = 'force-dynamic';
@@ -15,7 +14,7 @@ export default async function CatalogRoute() {
   ]);
   assertPublicDataAvailable(products, 'catalog products');
   const initialData: CatalogInitialData | undefined = products.data ? {
-    products: products.data.filter((product) => Boolean(getProductImage(product))),
+    products: products.data,
     categories: categories.data || [],
     specifications: specifications.data || [],
   } : undefined;

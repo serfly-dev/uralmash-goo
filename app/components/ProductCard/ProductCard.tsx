@@ -11,6 +11,8 @@ export type ProductVariant = {
   name?: string;
   priceRub?: number;
   article?: string;
+  seoTitle?: string;
+  seoDescription?: string;
   media?: ProductMedia[];
   characteristics?: Record<string, CharacteristicValue>;
 };
@@ -21,6 +23,8 @@ export type ProductRecord = {
   title: string;
   description?: string;
   passport?: string;
+  seoTitle?: string;
+  seoDescription?: string;
   featuredOnHome?: boolean;
   priceFromRub?: number | null;
   priceIsFrom?: boolean;
@@ -45,11 +49,8 @@ function isVideoUrl(url: string) {
 }
 
 export function getProductImage(product: ProductRecord, variant?: ProductVariant) {
-  const media = [
-    ...(variant?.media || []),
-    ...(product.media || []),
-    ...(product.variants || []).flatMap((item) => item.media || []),
-  ];
+  // An empty resolved gallery must not borrow a photo from another variant.
+  const media = (variant ?? product.variants?.[0])?.media ?? product.media ?? [];
 
   const urls = media.map(mediaUrl).filter(Boolean);
   return urls[0] || '';
@@ -72,7 +73,8 @@ export default function ProductCard({ product, category }: ProductCardProps) {
       <div className={ProductCardStyles["featured-product__image"]}>
         {image && (isVideoUrl(image)
           ? <img src={`${image}/poster`} alt={product.title} loading="lazy" decoding="async" />
-          : <img src={image} alt={product.title} loading="lazy" decoding="async" />)}
+          : <img src={/\/media\/[a-f0-9]{40}\.(?:jpg|png|webp)$/i.test(image) ? `${image}/thumb` : image} alt={product.title} loading="lazy" decoding="async" />)}
+        {!image && <span className={ProductCardStyles['featured-product__placeholder']}>Фото уточняйте по запросу</span>}
       </div>
       <div className={ProductCardStyles["featured-product__content"]}>
         {category && <span className={ProductCardStyles["featured-product__category"]}>{category.title}</span>}
